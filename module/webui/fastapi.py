@@ -27,6 +27,25 @@ class HeaderMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class PathCleanupMiddleware:
+    """
+    确保即使在生产环境远程访问（如 localshare 的子路径）下，也能正确匹配 /remote/ 路由。
+    """
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            path = scope.get("path", "")
+            # 如果路径指向远程控制 API 且带有前缀（例如 /userprefix/remote/start）
+            if "/remote/" in path:
+                idx = path.find("/remote/")
+                if idx > 0:
+                    # 改写路径，移除前缀，只保留从 /remote/ 开始的部分
+                    scope["path"] = path[idx:]
+        await self.app(scope, receive, send)
+
+
 # ==================== 远程控制API ====================
 
 async def remote_start(request):
@@ -220,7 +239,10 @@ def asgi_app(
             name="pywebio_static",
         )
     )
-    middleware = [Middleware(HeaderMiddleware)]
+    middleware = [
+        Middleware(HeaderMiddleware),
+        Middleware(PathCleanupMiddleware)
+    ]
     return Starlette(
         routes=routes, middleware=middleware, debug=debug, **starlette_settings
     )

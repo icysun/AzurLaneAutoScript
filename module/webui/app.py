@@ -1065,9 +1065,9 @@ class AlasGUI(Frame):
             
             // 连接WebSocket
             function connect() {
-                const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-                const baseDir = location.pathname.split('/').slice(0, -1).join('/') || '';
-                ws = new WebSocket(protocol + '//' + location.host + baseDir + '/remote/ws');
+                // 使用 URL 对象自动处理路径拼接，确保在子文件夹下也能正确工作
+                const wsUrl = new URL('remote/ws', window.location.href.replace('http', 'ws'));
+                ws = new WebSocket(wsUrl.href);
                 ws.binaryType = 'arraybuffer';
                 
                 ws.onopen = () => {
@@ -1332,7 +1332,6 @@ class AlasGUI(Frame):
             // 暴露给全局
             window.remoteControl = {
                 start: function() {
-                    const baseDir = location.pathname.split('/').slice(0, -1).join('/') || '';
                     if (ws) {
                         isActive = false;
                         ws.close(1000);
@@ -1344,8 +1343,8 @@ class AlasGUI(Frame):
                     const bitrate = parseInt(document.querySelector('[name=remote_bitrate]')?.value || 4000000);
                     const fps = parseInt(document.querySelector('[name=remote_fps]')?.value || 30);
                     
-                    // 先调用后端启动
-                    fetch(baseDir + '/remote/start', {
+                    // 先调用后端启动 - 使用相对路径确保环境兼容性
+                    fetch('remote/start', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({
@@ -1373,8 +1372,7 @@ class AlasGUI(Frame):
                     });
                 },
                 stop: function() {
-                    const baseDir = location.pathname.split('/').slice(0, -1).join('/') || '';
-                    fetch(baseDir + '/remote/stop', {method: 'POST'})
+                    fetch('remote/stop', {method: 'POST'})
                         .then(() => disconnect())
                         .catch(e => console.error(e));
                 },
@@ -1421,10 +1419,6 @@ class AlasGUI(Frame):
         
         self.task_handler.add(switch_remote.g(), 1, True)
         self.task_handler.add(RemoteStatusSwitch().g(), 2, True)
-
-    def set_dashboard_display(self, b):
-        self._log.set_dashboard_display(b)
-        self.alas_update_dashboard(True)
 
     def set_dashboard_display(self, b):
         self._log.set_dashboard_display(b)
