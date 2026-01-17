@@ -222,7 +222,7 @@ class LightweightScrcpy:
             "true",  # Control enabled
             "0",  # Display id
             "false",  # Show touches
-            "false",  # Stay awake (changed to true for better experience)
+            "true",  # Stay awake
             get_codec_options(),  # Codec options
             "-",  # Encoder name
             "false",  # Power off screen after server closed
@@ -678,7 +678,8 @@ class RemoteControlService:
                         
                         # Debug: 打印 NALU 信息
                         nalu_type = nalu[4] & 0x1F if len(nalu) > 4 else -1
-                        logger.debug(f'NALU: type={nalu_type}, size={len(nalu)}')
+                        if nalu_type in (5, 7, 8): # Keyframe, SPS, PPS
+                             logger.info(f'Stream Data: NALU type={nalu_type}, size={len(nalu)}')
                         
                         # 广播完整 NALU
                         self._broadcast_h264(nalu)
@@ -691,7 +692,10 @@ class RemoteControlService:
                     logger.error(f'Stream loop error: {e}')
                 break
         
-        logger.info('Stream loop ended')
+            finally:
+                logger.info('Stream loop ended, resetting active state')
+                self._active = False
+                self._cleanup()
     
     def _broadcast_h264(self, data: bytes):
         """将H.264数据存入队列并缓存关键帧"""

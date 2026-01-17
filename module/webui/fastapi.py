@@ -1,4 +1,4 @@
-"""
+4"""
 Copy from pywebio.platform.fastapi
 """
 import asyncio
@@ -145,7 +145,17 @@ async def remote_websocket(websocket: WebSocket):
     
     async def send_frames():
         """持续从队列读取并发送H.264帧"""
+        last_ping = time.time()
         while True:
+            # 每 10 秒发送一个长度为 0 的 ping 帧防止代理超时 (1006 错误)
+            now = time.time()
+            if now - last_ping > 10:
+                try:
+                    await websocket.send_bytes(b'\x00\x00\x00\x00')
+                    last_ping = now
+                except:
+                    break
+
             # 在异步上下文中调用同步的 get_h264_frame
             frame = await asyncio.to_thread(remote_control.get_h264_frame, websocket, 0.1)
             if frame:
