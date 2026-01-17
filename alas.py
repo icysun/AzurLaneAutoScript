@@ -544,10 +544,6 @@ class AzurLaneAutoScript:
         from module.daemon.game_manager import GameManager
         GameManager(config=self.config, device=self.device, task="GameManager").run()
 
-    def manual(self):
-        from module.manual.manual import Manual
-        Manual(config=self.config, device=self.device).run()
-
     def wait_until(self, future):
         """
         Wait until a specific time.

@@ -4244,7 +4244,8 @@
     },
     "MenuAlas": {
       "Overview": "总览",
-      "Log": "运行日志"
+      "Log": "运行日志",
+      "RemoteControl": "远程控制"
     },
     "MenuDevelop": {
       "HomePage": "主页",
@@ -4361,6 +4362,14 @@
       "EntryPoint": "远程访问 url 地址:",
       "ConfigureHint": "配置教程：",
       "SSHNotInstall": "系统中没有 ssh 工具，请参考教程下载或安装 ssh"
+    },
+    "RemoteControl": {
+      "Title": "远程控制",
+      "ClickToStart": "点击启动按钮开始远程控制",
+      "Connected": "已连接 ({clients} 个客户端)",
+      "NotConnected": "未连接",
+      "Disconnected": "连接已断开",
+      "Info": "**使用说明**：点击画面可发送点击命令，拖动画面可发送滑动命令。\n\n**提示**：远程控制使用 H.264 视频流，带宽约 200KB/s。"
     },
     "Text": {
       "InvalidFeedBack": "格式错误。 示例：{0}",

@@ -102,7 +102,6 @@ from module.webui.widgets import (
     put_none,
     put_output,
 )
-from module.webui.manual_control import router as manual_router
 
 patch_executor()
 patch_mimetype()
@@ -280,16 +279,17 @@ class AlasGUI(Frame):
             onclick=[self.alas_overview],
         ).style(f"--menu-Overview--")
 
+        # 远程控制菜单项
         put_buttons(
             [
                 {
-                    "label": t("Gui.MenuAlas.Manual") if t("Gui.MenuAlas.Manual") != "Gui.MenuAlas.Manual" else "Manual Control",
-                    "value": "Manual",
+                    "label": t("Gui.MenuAlas.RemoteControl"),
+                    "value": "RemoteControl",
                     "color": "menu",
                 }
             ],
-            onclick=[self.alas_manual_ui],
-        ).style(f"--menu-Manual--")
+            onclick=[self.alas_remote_control],
+        ).style(f"--menu-RemoteControl--")
 
         for menu, task_data in self.ALAS_MENU.items():
             if task_data.get("page") == "tool":
@@ -707,83 +707,6 @@ class AlasGUI(Frame):
         )
 
     @use_scope("content", clear=True)
-    def alas_manual_ui(self) -> None:
-        self.init_menu(name="Manual")
-        self.set_title("Manual Control")
-
-        put_scope("manual_control_panel")
-        
-        def toggle_manual(start):
-            if start:
-                 self.alas.stop()
-                 time.sleep(0.5)
-                 self.alas.start(func='Manual', ev=updater.event)
-            else:
-                 self.alas.stop()
-            time.sleep(1)
-            self.render_manual_display()
-
-        with use_scope("manual_control_panel"):
-            put_scope("manual_switch")
-            manual_switch = BinarySwitchButton(
-                label_on="Stop Control",
-                label_off="Start Control",
-                onclick_on=lambda: toggle_manual(False),
-                onclick_off=lambda: toggle_manual(True),
-                get_state=lambda: self.alas.alive, 
-                scope="manual_switch"
-            )
-            self.task_handler.add(manual_switch.g(), delay=1, pending_delete=True)
-
-            put_html('<br>')
-            put_scope("manual_display")
-            self.render_manual_display()
-
-    @use_scope("manual_display", clear=True)
-    def render_manual_display(self):
-        if self.alas.alive:
-             url = f"/manual/stream/{self.alas_name}?t={int(time.time())}"
-             img_id = f"manual_stream_{self.alas_name}"
-             
-             html = f"""
-             <div style="position: relative; display: inline-block;">
-                <img id="{img_id}" src="{url}" style="width: 100%; max-width: 1280px; border: 1px solid #333;" draggable="false">
-             </div>
-             <script>
-                (function() {{
-                    let img = document.getElementById("{img_id}");
-                    if (!img) return;
-                    
-                    function sendClick(x, y) {{
-                        fetch("/manual/control/{self.alas_name}", {{
-                            method: "POST",
-                            headers: {{
-                                "Content-Type": "application/json"
-                            }},
-                            body: JSON.stringify({{
-                                type: "click",
-                                x: Math.round(x),
-                                y: Math.round(y)
-                            }})
-                        }}).catch(console.error);
-                    }}
-
-                    img.addEventListener("mousedown", function(e) {{
-                        let rect = img.getBoundingClientRect();
-                        let scaleX = 1280 / rect.width;
-                        let scaleY = 720 / rect.height;
-                        let x = (e.clientX - rect.left) * scaleX;
-                        let y = (e.clientY - rect.top) * scaleY;
-                        sendClick(x, y);
-                    }});
-                }})();
-             </script>
-             """
-             put_html(html)
-        else:
-             put_text("Manual Control is OFF. Start to view stream.")
-
-    @use_scope("content", clear=True)
     def alas_overview(self) -> None:
         self.init_menu(name="Overview")
         self.set_title(t(f"Gui.MenuAlas.Overview"))
@@ -907,6 +830,316 @@ class AlasGUI(Frame):
             self.task_handler.add(self.alas_update_dashboard, 10, True)
         if hasattr(self, 'alas') and self.alas is not None:
             self.task_handler.add(log.put_log(self.alas), 0.25, True)
+
+    @use_scope("content", clear=True)
+    def alas_remote_control(self) -> None:
+        """
+        远程控制页面
+        通过WebSocket传输scrcpy H.264视频流，实现低带宽远程控制
+        """
+        self.init_menu(name="RemoteControl")
+        self.set_title(t("Gui.MenuAlas.RemoteControl"))
+        
+        from module.webui.remote_control import remote_control
+        
+        # 控制栏
+        put_scope("remote_control_bar", [
+            put_text(t("Gui.RemoteControl.Title")).style(
+                "font-size: 1.25rem; margin: auto .5rem auto;"
+            ),
+            put_scope("remote_control_btn"),
+            put_scope("remote_control_status"),
+        ])
+        
+        # 画面显示区域
+        put_scope("remote_screen_container", [
+            put_html('''
+                <div id="remote-screen-wrapper" style="
+                    position: relative;
+                    width: 100%;
+                    max-width: 960px;
+                    margin: 1rem auto;
+                    background: #1a1a2e;
+                    border-radius: 8px;
+                    overflow: hidden;
+                    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+                ">
+                    <canvas id="remote-canvas" width="1280" height="720" style="
+                        width: 100%;
+                        height: auto;
+                        display: block;
+                        cursor: crosshair;
+                    "></canvas>
+                    <div id="remote-overlay" style="
+                        position: absolute;
+                        top: 0; left: 0; right: 0; bottom: 0;
+                        display: flex;
+                        justify-content: center;
+                        align-items: center;
+                        background: rgba(0,0,0,0.7);
+                        color: #fff;
+                        font-size: 1.2rem;
+                    ">
+                        <span id="remote-status-text">''' + t("Gui.RemoteControl.ClickToStart") + '''</span>
+                    </div>
+                </div>
+            ''')
+        ])
+        
+        # 提示信息
+        put_scope("remote_info", [
+            put_markdown(t("Gui.RemoteControl.Info"))
+        ])
+        
+        # JavaScript: WebCodecs H.264解码 + 交互控制
+        run_js('''
+        (function(){
+            const canvas = document.getElementById('remote-canvas');
+            const ctx = canvas.getContext('2d');
+            const overlay = document.getElementById('remote-overlay');
+            const statusText = document.getElementById('remote-status-text');
+            
+            let ws = null;
+            let decoder = null;
+            let isActive = false;
+            
+            // 检查WebCodecs支持
+            if (typeof VideoDecoder === 'undefined') {
+                statusText.textContent = '浏览器不支持WebCodecs，请使用Chrome 94+';
+                statusText.style.color = '#ff6b6b';
+                return;
+            }
+            
+            // 初始化H.264解码器
+            function initDecoder() {
+                decoder = new VideoDecoder({
+                    output: (frame) => {
+                        ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+                        frame.close();
+                    },
+                    error: (e) => {
+                        console.error('Decoder error:', e);
+                    }
+                });
+                
+                // H.264 Baseline Profile
+                decoder.configure({
+                    codec: 'avc1.42E01E',
+                    codedWidth: 1280,
+                    codedHeight: 720,
+                    optimizeForLatency: true
+                });
+            }
+            
+            // 连接WebSocket
+            function connect() {
+                const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+                ws = new WebSocket(protocol + '//' + location.host + '/remote/ws');
+                ws.binaryType = 'arraybuffer';
+                
+                ws.onopen = () => {
+                    console.log('Remote WebSocket connected');
+                    overlay.style.display = 'none';
+                    isActive = true;
+                };
+                
+                ws.onmessage = (e) => {
+                    if (!decoder || decoder.state !== 'configured') return;
+                    
+                    try {
+                        const data = new Uint8Array(e.data);
+                        // 检测是否为关键帧 (NAL unit type 5 = IDR)
+                        const isKeyframe = (data[4] & 0x1F) === 5 || (data[4] & 0x1F) === 7;
+                        
+                        const chunk = new EncodedVideoChunk({
+                            type: isKeyframe ? 'key' : 'delta',
+                            timestamp: performance.now() * 1000,
+                            data: data
+                        });
+                        decoder.decode(chunk);
+                    } catch (e) {
+                        console.error('Decode error:', e);
+                    }
+                };
+                
+                ws.onclose = () => {
+                    console.log('Remote WebSocket closed');
+                    overlay.style.display = 'flex';
+                    statusText.textContent = ''' + repr(t("Gui.RemoteControl.Disconnected")) + ''';
+                    isActive = false;
+                };
+                
+                ws.onerror = (e) => {
+                    console.error('WebSocket error:', e);
+                };
+            }
+            
+            // 断开连接
+            function disconnect() {
+                if (ws) {
+                    ws.close();
+                    ws = null;
+                }
+                if (decoder) {
+                    decoder.close();
+                    decoder = null;
+                }
+                isActive = false;
+                overlay.style.display = 'flex';
+                statusText.textContent = ''' + repr(t("Gui.RemoteControl.ClickToStart")) + ''';
+            }
+            
+            // 点击事件 - 坐标转换
+            canvas.addEventListener('click', (e) => {
+                if (!isActive || !ws) return;
+                
+                const rect = canvas.getBoundingClientRect();
+                const x = Math.round((e.clientX - rect.left) / rect.width * 1280);
+                const y = Math.round((e.clientY - rect.top) / rect.height * 720);
+                
+                ws.send(JSON.stringify({type: 'click', x: x, y: y}));
+                
+                // 点击反馈动画
+                showClickFeedback(e.clientX - rect.left, e.clientY - rect.top);
+            });
+            
+            // 滑动事件
+            let dragStart = null;
+            canvas.addEventListener('mousedown', (e) => {
+                if (!isActive) return;
+                const rect = canvas.getBoundingClientRect();
+                dragStart = {
+                    x: e.clientX - rect.left,
+                    y: e.clientY - rect.top,
+                    time: Date.now()
+                };
+            });
+            
+            canvas.addEventListener('mouseup', (e) => {
+                if (!isActive || !dragStart || !ws) return;
+                
+                const rect = canvas.getBoundingClientRect();
+                const endX = e.clientX - rect.left;
+                const endY = e.clientY - rect.top;
+                const distance = Math.sqrt(Math.pow(endX - dragStart.x, 2) + Math.pow(endY - dragStart.y, 2));
+                
+                // 如果距离足够大，认为是滑动
+                if (distance > 20) {
+                    const x1 = Math.round(dragStart.x / rect.width * 1280);
+                    const y1 = Math.round(dragStart.y / rect.height * 720);
+                    const x2 = Math.round(endX / rect.width * 1280);
+                    const y2 = Math.round(endY / rect.height * 720);
+                    
+                    ws.send(JSON.stringify({
+                        type: 'swipe',
+                        x1: x1, y1: y1,
+                        x2: x2, y2: y2,
+                        duration: 0.3
+                    }));
+                }
+                
+                dragStart = null;
+            });
+            
+            // 点击反馈动画
+            function showClickFeedback(x, y) {
+                const wrapper = document.getElementById('remote-screen-wrapper');
+                const dot = document.createElement('div');
+                dot.style.cssText = `
+                    position: absolute;
+                    left: ${x}px;
+                    top: ${y}px;
+                    width: 20px;
+                    height: 20px;
+                    margin: -10px;
+                    border-radius: 50%;
+                    background: rgba(0, 184, 148, 0.6);
+                    pointer-events: none;
+                    animation: clickPulse 0.3s ease-out forwards;
+                `;
+                wrapper.appendChild(dot);
+                setTimeout(() => dot.remove(), 300);
+            }
+            
+            // 添加点击动画CSS
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes clickPulse {
+                    0% { transform: scale(0.5); opacity: 1; }
+                    100% { transform: scale(2); opacity: 0; }
+                }
+            `;
+            document.head.appendChild(style);
+            
+            // 暴露给全局
+            window.remoteControl = {
+                start: function() {
+                    initDecoder();
+                    // 先调用后端启动
+                    fetch('/remote/start', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({config_name: ''' + repr(self.alas_name) + '''})
+                    }).then(r => r.json()).then(data => {
+                        if (data.success) {
+                            connect();
+                        } else {
+                            statusText.textContent = '启动失败';
+                            statusText.style.color = '#ff6b6b';
+                        }
+                    }).catch(e => {
+                        statusText.textContent = '连接失败: ' + e.message;
+                        statusText.style.color = '#ff6b6b';
+                    });
+                },
+                stop: function() {
+                    fetch('/remote/stop', {method: 'POST'})
+                        .then(() => disconnect())
+                        .catch(e => console.error(e));
+                },
+                isActive: function() { return isActive; }
+            };
+        })();
+        ''')
+        
+        # 控制按钮
+        def start_remote():
+            run_js("window.remoteControl && window.remoteControl.start()")
+        
+        def stop_remote():
+            run_js("window.remoteControl && window.remoteControl.stop()")
+        
+        switch_remote = BinarySwitchButton(
+            label_on=t("Gui.Button.Stop"),
+            label_off=t("Gui.Button.Start"),
+            onclick_on=stop_remote,
+            onclick_off=start_remote,
+            get_state=lambda: remote_control.active,
+            color_on="off",
+            color_off="on",
+            scope="remote_control_btn",
+        )
+        
+        # 状态显示
+        def update_status():
+            status = remote_control.get_status()
+            if status['active']:
+                text = t("Gui.RemoteControl.Connected").format(clients=status['clients'])
+                color = "success"
+            else:
+                text = t("Gui.RemoteControl.NotConnected")
+                color = "secondary"
+            with use_scope("remote_control_status", clear=True):
+                put_text(text).style(f"color: var(--{color}-color); margin-left: 1rem;")
+        
+        class RemoteStatusSwitch:
+            def g(self):
+                while True:
+                    update_status()
+                    yield
+        
+        self.task_handler.add(switch_remote.g(), 1, True)
+        self.task_handler.add(RemoteStatusSwitch().g(), 2, True)
 
     def set_dashboard_display(self, b):
         self._log.set_dashboard_display(b)
@@ -2399,7 +2632,6 @@ def app():
 
     app = asgi_app(
         applications=[index, manage],
-        extra_routers=[manual_router],
         cdn=cdn,
         static_dir=static_path,
         debug=True,

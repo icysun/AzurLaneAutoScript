@@ -2,6 +2,7 @@
 Copy from pywebio.platform.fastapi
 """
 import asyncio
+import json
 import os
 
 import uvicorn
@@ -13,8 +14,10 @@ from pywebio.platform.fastapi import (STATIC_PATH, Session, cdn_validation,
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.routing import Mount
+from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
+from starlette.responses import JSONResponse
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 
 class HeaderMiddleware(BaseHTTPMiddleware):
@@ -24,6 +27,132 @@ class HeaderMiddleware(BaseHTTPMiddleware):
         return response
 
 
+# ==================== 远程控制API ====================
+
+async def remote_start(request):
+    """启用远程控制"""
+    from module.webui.remote_control import remote_control
+    
+    try:
+        body = await request.json()
+        config_name = body.get('config_name', 'alas')
+    except Exception:
+        config_name = 'alas'
+    
+    success = remote_control.start(config_name)
+    return JSONResponse({
+        'success': success,
+        'status': remote_control.get_status()
+    })
+
+
+async def remote_stop(request):
+    """停止远程控制"""
+    from module.webui.remote_control import remote_control
+    
+    remote_control.stop()
+    return JSONResponse({
+        'success': True,
+        'status': remote_control.get_status()
+    })
+
+
+async def remote_status(request):
+    """获取远程控制状态"""
+    from module.webui.remote_control import remote_control
+    
+    return JSONResponse(remote_control.get_status())
+
+
+async def remote_click(request):
+    """远程点击"""
+    from module.webui.remote_control import remote_control
+    
+    if not remote_control.active:
+        return JSONResponse({'success': False, 'error': 'Remote control not active'}, status_code=503)
+    
+    try:
+        body = await request.json()
+        x = int(body.get('x', 0))
+        y = int(body.get('y', 0))
+    except Exception as e:
+        return JSONResponse({'success': False, 'error': str(e)}, status_code=400)
+    
+    success = remote_control.click(x, y)
+    return JSONResponse({'success': success})
+
+
+async def remote_swipe(request):
+    """远程滑动"""
+    from module.webui.remote_control import remote_control
+    
+    if not remote_control.active:
+        return JSONResponse({'success': False, 'error': 'Remote control not active'}, status_code=503)
+    
+    try:
+        body = await request.json()
+        x1 = int(body.get('x1', 0))
+        y1 = int(body.get('y1', 0))
+        x2 = int(body.get('x2', 0))
+        y2 = int(body.get('y2', 0))
+        duration = float(body.get('duration', 0.3))
+    except Exception as e:
+        return JSONResponse({'success': False, 'error': str(e)}, status_code=400)
+    
+    success = remote_control.swipe(x1, y1, x2, y2, duration)
+    return JSONResponse({'success': success})
+
+
+async def remote_websocket(websocket: WebSocket):
+    """WebSocket端点 - 传输H.264视频流"""
+    from module.webui.remote_control import remote_control
+    
+    await websocket.accept()
+    
+    if not remote_control.active:
+        await websocket.close(code=1000, reason='Remote control not active')
+        return
+    
+    remote_control.register_websocket(websocket)
+    
+    try:
+        # 保持连接，等待客户端关闭或发送控制命令
+        while True:
+            try:
+                data = await websocket.receive_text()
+                # 处理控制命令
+                try:
+                    cmd = json.loads(data)
+                    if cmd.get('type') == 'click':
+                        remote_control.click(cmd.get('x', 0), cmd.get('y', 0))
+                    elif cmd.get('type') == 'swipe':
+                        remote_control.swipe(
+                            cmd.get('x1', 0), cmd.get('y1', 0),
+                            cmd.get('x2', 0), cmd.get('y2', 0),
+                            cmd.get('duration', 0.3)
+                        )
+                except json.JSONDecodeError:
+                    pass
+            except WebSocketDisconnect:
+                break
+    finally:
+        remote_control.unregister_websocket(websocket)
+
+
+def get_remote_control_routes():
+    """获取远程控制路由"""
+    return [
+        Route("/remote/start", remote_start, methods=["POST"]),
+        Route("/remote/stop", remote_stop, methods=["POST"]),
+        Route("/remote/status", remote_status, methods=["GET"]),
+        Route("/remote/click", remote_click, methods=["POST"]),
+        Route("/remote/swipe", remote_swipe, methods=["POST"]),
+        WebSocketRoute("/remote/ws", remote_websocket),
+    ]
+
+
+# ==================== 原有代码 ====================
+
 def asgi_app(
     applications,
     cdn=True,
@@ -31,7 +160,6 @@ def asgi_app(
     debug=False,
     allowed_origins=None,
     check_origin=None,
-    extra_routers=None,
     **starlette_settings
 ):
     debug = Session.debug = os.environ.get("PYWEBIO_DEBUG", debug)
@@ -44,6 +172,10 @@ def asgi_app(
         allowed_origins=allowed_origins,
         check_origin=check_origin,
     )
+    
+    # 添加远程控制路由
+    routes.extend(get_remote_control_routes())
+    
     if static_dir:
         routes.append(
             Mount("/static", app=StaticFiles(directory=static_dir), name="static")
@@ -56,14 +188,6 @@ def asgi_app(
         )
     )
     middleware = [Middleware(HeaderMiddleware)]
-
-    if extra_routers:
-        from fastapi import FastAPI
-        api = FastAPI()
-        for r in extra_routers:
-            api.include_router(r)
-        routes.append(Mount("/api", app=api))
-
     return Starlette(
         routes=routes, middleware=middleware, debug=debug, **starlette_settings
     )

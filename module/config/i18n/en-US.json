@@ -4244,7 +4244,8 @@
     },
     "MenuAlas": {
       "Overview": "Overview",
-      "Log": "Logs"
+      "Log": "Logs",
+      "RemoteControl": "Remote Control"
     },
     "MenuDevelop": {
       "HomePage": "Home",
@@ -4361,6 +4362,14 @@
       "EntryPoint": "Entry point:",
       "ConfigureHint": "Configuration tutorial:",
       "SSHNotInstall": "No SSH command in your system. Please refer to the tutorial to download or install one"
+    },
+    "RemoteControl": {
+      "Title": "Remote Control",
+      "ClickToStart": "Click Start button to begin remote control",
+      "Connected": "Connected ({clients} clients)",
+      "NotConnected": "Not connected",
+      "Disconnected": "Disconnected",
+      "Info": "**Instructions**: Click on the screen to send click commands. Drag on the screen to send swipe commands.\n\n**Tip**: Remote control uses H.264 video stream, bandwidth ~200KB/s."
     },
     "Text": {
       "InvalidFeedBack": "Invalid format. Example: {0}",
