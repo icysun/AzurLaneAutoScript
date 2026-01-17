@@ -201,15 +201,13 @@ def asgi_app(
     cdn = cdn_validation(cdn, "warn")
     if cdn is False:
         cdn = "pywebio_static"
-    routes = webio_routes(
+    routes = get_remote_control_routes()
+    routes.extend(webio_routes(
         applications,
         cdn=cdn,
         allowed_origins=allowed_origins,
         check_origin=check_origin,
-    )
-    
-    # 添加远程控制路由
-    routes.extend(get_remote_control_routes())
+    ))
     
     if static_dir:
         routes.append(
