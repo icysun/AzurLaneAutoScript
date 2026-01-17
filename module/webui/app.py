@@ -842,53 +842,129 @@ class AlasGUI(Frame):
         
         from module.webui.remote_control import remote_control
         
-        # 控制栏
-        put_scope("remote_control_bar", [
-            put_text(t("Gui.RemoteControl.Title")).style(
-                "font-size: 1.25rem; margin: auto .5rem auto;"
-            ),
-            put_scope("remote_control_btn"),
-            put_scope("remote_control_status"),
-        ])
-        
-        # 画面显示区域
-        put_scope("remote_screen_container", [
+        # 主容器
+        put_scope("remote_control_content", [
+            # 顶部控制栏
+            put_row([
+                put_html(f'<div style="flex: 1; min-width: 100px;"><h3 style="margin:0; line-height:38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{t("Gui.RemoteControl.Title")}</h3></div>'),
+                # 质量设置
+                put_scope("remote_settings", [
+                    put_row([
+                        put_column([
+                            put_text("Quality").style("font-size: 0.7rem; color: #888; margin-bottom: -5px;"),
+                            put_select("remote_bitrate", options=[
+                                ("1M", 1000000), ("2M", 2000000), ("4M", 4000000), ("8M", 8000000), ("16M", 16000000)
+                            ], value=4000000, onchange=lambda _: run_js("window.remoteControl && window.remoteControl.isActive() && window.remoteControl.start()")).style("width: 80px; height: 30px; padding: 2px; font-size: 0.8rem;")
+                        ]),
+                        put_column([
+                            put_text("FPS").style("font-size: 0.7rem; color: #888; margin-bottom: -5px;"),
+                            put_select("remote_fps", options=[10, 15, 20, 25, 30, 60], value=30, onchange=lambda _: run_js("window.remoteControl && window.remoteControl.isActive() && window.remoteControl.start()")).style("width: 60px; height: 30px; padding: 2px; font-size: 0.8rem;")
+                        ])
+                    ], size="auto auto").style("gap: 10px;")
+                ]).style("margin-right: 1.5rem;"),
+                put_scope("remote_control_status").style("line-height: 38px; color: #aaa; margin-right: 1.5rem; white-space: nowrap;"),
+                put_scope("remote_control_btn")
+            ], size="auto auto auto auto").style("margin-bottom: 1rem; padding: 0.5rem 1rem; background: rgba(0,0,0,0.2); border-radius: 8px; align-items: center; display: flex;"),
+            
+            # 画面显示区域（包含侧边按键）
             put_html('''
-                <div id="remote-screen-wrapper" style="
-                    position: relative;
-                    width: 100%;
-                    max-width: 960px;
-                    margin: 1rem auto;
-                    background: #1a1a2e;
-                    border-radius: 8px;
+                <div id="remote-screen-card" style="
+                    max-width: 1080px;
+                    margin: 0 auto;
+                    background: #1e1e1e;
+                    border: 1px solid #333;
+                    border-radius: 12px;
                     overflow: hidden;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+                    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+                    display: flex;
+                    align-items: stretch;
                 ">
-                    <canvas id="remote-canvas" width="1280" height="720" style="
-                        width: 100%;
-                        height: auto;
-                        display: block;
-                        cursor: crosshair;
-                    "></canvas>
-                    <div id="remote-overlay" style="
-                        position: absolute;
-                        top: 0; left: 0; right: 0; bottom: 0;
+                    <!-- 左侧边栏 -->
+                    <div id="remote-sidebar" style="
+                        width: 70px;
+                        background: #252526;
+                        border-right: 1px solid #333;
                         display: flex;
-                        justify-content: center;
-                        align-items: center;
-                        background: rgba(0,0,0,0.7);
-                        color: #fff;
-                        font-size: 1.2rem;
+                        flex-direction: column;
+                        gap: 0.8rem;
+                        padding: 1rem 0.5rem;
+                        z-index: 10;
                     ">
-                        <span id="remote-status-text">''' + t("Gui.RemoteControl.ClickToStart") + '''</span>
+                        <button id="btn-key-back" class="remote-side-btn" title="Back" style="
+                            width: 100%; height: 50px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; cursor: pointer; font-size: 0.8rem;
+                        ">BACK</button>
+                        <button id="btn-key-home" class="remote-side-btn" title="Home" style="
+                            width: 100%; height: 50px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; cursor: pointer; font-size: 0.8rem;
+                        ">HOME</button>
+                        <button id="btn-key-appswitch" class="remote-side-btn" title="Tasks" style="
+                            width: 100%; height: 50px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; cursor: pointer; font-size: 0.8rem;
+                        ">TASKS</button>
+                        <div style="flex: 1;"></div>
+                        <button id="btn-fullscreen" class="remote-side-btn" title="Fullscreen" style="
+                            width: 100%; height: 50px; background: rgba(66, 153, 225, 0.2); border: 1px solid rgba(66, 153, 225, 0.4); border-radius: 6px; color: #63b3ed; cursor: pointer; font-size: 0.8rem;
+                        ">FULL</button>
+                    </div>
+
+                    <!-- 右侧视频区域 -->
+                    <div id="remote-screen-wrapper" style="
+                        position: relative;
+                        flex: 1;
+                        background: #000;
+                        display: flex;
+                        align-items: center;
+                    ">
+                        <canvas id="remote-canvas" width="1280" height="720" style="
+                            width: 100%;
+                            height: auto;
+                            display: block;
+                            cursor: crosshair;
+                        "></canvas>
+                        
+                        <!-- 带宽显示 -->
+                        <div id="remote-bandwidth" style="
+                            position: absolute;
+                            top: 10px; right: 10px;
+                            padding: 4px 8px;
+                            background: rgba(0,0,0,0.6);
+                            border-radius: 4px;
+                            color: #00ff00;
+                            font-family: monospace;
+                            font-size: 0.9rem;
+                            display: none;
+                            backdrop-filter: blur(2px);
+                            pointer-events: none;
+                            z-index: 5;
+                        ">0 KB/s</div>
+                        
+                        <!-- 覆盖层 -->
+                        <div id="remote-overlay" style="
+                            position: absolute;
+                            top: 0; left: 0; right: 0; bottom: 0;
+                            display: flex;
+                            justify-content: center;
+                            align-items: center;
+                            background: rgba(0,0,0,0.6);
+                            backdrop-filter: blur(8px);
+                            color: #fff;
+                            font-size: 1.2rem;
+                            flex-direction: column;
+                            gap: 1.5rem;
+                            text-align: center;
+                            z-index: 4;
+                        ">
+                            <div style="font-size: 1.2rem; letter-spacing: 3px; border: 1px solid rgba(255,255,255,0.2); padding: 0.6rem 2rem; border-radius: 4px; opacity: 0.8;">REMOTE CONNECTION</div>
+                            <span id="remote-status-text" style="font-size: 1rem; color: #aaa;">''' + t("Gui.RemoteControl.ClickToStart") + '''</span>
+                        </div>
                     </div>
                 </div>
-            ''')
-        ])
-        
-        # 提示信息
-        put_scope("remote_info", [
-            put_markdown(t("Gui.RemoteControl.Info"))
+                <style>
+                    .remote-side-btn { transition: all 0.2s; position: relative; z-index: 11; }
+                    .remote-side-btn:hover { background: rgba(255,255,255,0.15) !important; transform: scale(1.05); }
+                    #remote-screen-card:fullscreen { max-width: 100vw !important; width: 100vw !important; height: 100vh !important; border-radius: 0; border: none; z-index: 9999; }
+                    #remote-screen-card:fullscreen #remote-sidebar { height: 100vh; background: #1a1a1a; }
+                    #remote-screen-card:fullscreen #remote-canvas { height: 100vh; width: auto; margin: 0 auto; }
+                </style>
+            '''),
         ])
         
         # JavaScript: WebCodecs H.264解码 + 交互控制
@@ -898,22 +974,77 @@ class AlasGUI(Frame):
             const ctx = canvas.getContext('2d');
             const overlay = document.getElementById('remote-overlay');
             const statusText = document.getElementById('remote-status-text');
+            const bandwidthLabel = document.getElementById('remote-bandwidth');
             
             let ws = null;
             let decoder = null;
             let isActive = false;
             
+            // 带宽统计
+            let bytesReceived = 0;
+            let lastByteCheck = Date.now();
+            let bandwidthInterval = null;
+            
+            // 启动带宽监控
+            function startBandwidthMonitor() {
+                if (bandwidthInterval) clearInterval(bandwidthInterval);
+                bandwidthLabel.style.display = 'block';
+                
+                bandwidthInterval = setInterval(() => {
+                    const now = Date.now();
+                    const duration = (now - lastByteCheck) / 1000;
+                    if (duration > 0) {
+                        const speed = bytesReceived / duration;
+                        let speedText = '';
+                        if (speed < 1024) {
+                            speedText = Math.round(speed) + ' B/s';
+                        } else if (speed < 1024 * 1024) {
+                            speedText = (speed / 1024).toFixed(1) + ' KB/s';
+                        } else {
+                            speedText = (speed / 1024 / 1024).toFixed(2) + ' MB/s';
+                        }
+                        bandwidthLabel.textContent = speedText;
+                        
+                        // 重置计数
+                        bytesReceived = 0;
+                        lastByteCheck = now;
+                    }
+                }, 1000);
+            }
+            
+            function stopBandwidthMonitor() {
+                if (bandwidthInterval) {
+                    clearInterval(bandwidthInterval);
+                    bandwidthInterval = null;
+                }
+                bandwidthLabel.style.display = 'none';
+            }
+            
             // 检查WebCodecs支持
             if (typeof VideoDecoder === 'undefined') {
-                statusText.textContent = '浏览器不支持WebCodecs，请使用Chrome 94+';
-                statusText.style.color = '#ff6b6b';
+                let msg = '浏览器不支持 WebCodecs';
+                if (!window.isSecureContext) {
+                    msg = '<div style="font-size:0.9rem; line-height:1.6; color:#ff6b6b; padding:0 20px;">' +
+                          '<b>检测到环境受限制 (Insecure Context)</b><br>' +
+                          'WebCodecs 需要 HTTPS 环境或 localhost 才能启用。<br><br>' +
+                          '1. 请尝试使用 <b>https://</b> 访问<br>' +
+                          '2. 或者在移动端 Chrome 中开启特权标志：<br>' +
+                          '<code style="background:rgba(255,255,255,0.1); padding:2px 4px; border-radius:3px; font-size:0.8em; word-break:break-all;">chrome://flags/#unsafely-treat-insecure-origin-as-secure</code><br>' +
+                          '</div>';
+                    statusText.innerHTML = msg;
+                } else {
+                    statusText.textContent = '当前浏览器不支持 WebCodecs，请使用 Chrome 94+ 或开启相关标志';
+                    statusText.style.color = '#ff6b6b';
+                }
                 return;
             }
             
             // 初始化H.264解码器
             function initDecoder() {
+                console.log('[DEBUG] initDecoder called');
                 decoder = new VideoDecoder({
                     output: (frame) => {
+                        // console.log('[DEBUG] Decoder output:', frame.codedWidth, 'x', frame.codedHeight);
                         ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
                         frame.close();
                     },
@@ -924,11 +1055,12 @@ class AlasGUI(Frame):
                 
                 // H.264 Baseline Profile
                 decoder.configure({
-                    codec: 'avc1.42E01E',
+                    codec: 'avc1.42E029',
                     codedWidth: 1280,
                     codedHeight: 720,
                     optimizeForLatency: true
                 });
+                console.log('[DEBUG] Decoder configured, state:', decoder.state);
             }
             
             // 连接WebSocket
@@ -939,34 +1071,160 @@ class AlasGUI(Frame):
                 
                 ws.onopen = () => {
                     console.log('Remote WebSocket connected');
+                    console.log('[DEBUG] Decoder state on connect:', decoder ? decoder.state : 'null');
                     overlay.style.display = 'none';
                     isActive = true;
+                    
+                    // 启动带宽监控
+                    bytesReceived = 0;
+                    lastByteCheck = Date.now();
+                    startBandwidthMonitor();
+                    
+                    // 切换全屏
+                    const toggleFullScreen = () => {
+                        const card = document.getElementById('remote-screen-card');
+                        if (!document.fullscreenElement) {
+                            card.requestFullscreen().catch(err => {
+                                console.error(`Error attempting to enable full-screen mode: ${err.message}`);
+                            });
+                        } else {
+                            document.exitFullscreen();
+                        }
+                    };
+                    
+                    // 绑定系统按键事件（确保按钮已存在）
+                    const bindSystemKeys = () => {
+                        const btnBack = document.getElementById('btn-key-back');
+                        const btnHome = document.getElementById('btn-key-home');
+                        const btnAppSwitch = document.getElementById('btn-key-appswitch');
+                        const btnFull = document.getElementById('btn-fullscreen');
+                        
+                        if (btnBack) {
+                            btnBack.onclick = () => {
+                                if (!ws) return;
+                                console.log('[DEBUG] Sending key_back');
+                                ws.send(JSON.stringify({type: 'key_back'}));
+                            };
+                        }
+                        
+                        if (btnHome) {
+                            btnHome.onclick = () => {
+                                if (!ws) return;
+                                console.log('[DEBUG] Sending key_home');
+                                ws.send(JSON.stringify({type: 'key_home'}));
+                            };
+                        }
+                        
+                        if (btnAppSwitch) {
+                            btnAppSwitch.onclick = () => {
+                                if (!ws) return;
+                                console.log('[DEBUG] Sending key_app_switch');
+                                ws.send(JSON.stringify({type: 'key_app_switch'}));
+                            };
+                        }
+                        
+                        if (btnFull) {
+                            btnFull.onclick = toggleFullScreen;
+                        }
+                    };
+                    
+                    // 延迟绑定，确保 DOM 已渲染
+                    setTimeout(bindSystemKeys, 100);
                 };
                 
+                // SPS/PPS buffer
+                let spsPpsBuffer = [];
+
                 ws.onmessage = (e) => {
-                    if (!decoder || decoder.state !== 'configured') return;
+                    // 统计流量
+                    if (e.data.byteLength) {
+                        bytesReceived += e.data.byteLength;
+                    }
+                    
+                    // console.log('[DEBUG] ws.onmessage triggered, data type:', e.data.constructor.name, 'size:', e.data.byteLength || e.data.length);
+                    // console.log('[DEBUG] decoder:', decoder ? 'exists' : 'null', 'state:', decoder ? decoder.state : 'N/A');
+                    if (!decoder || decoder.state !== 'configured') {
+                        // console.warn('[DEBUG] Early return: decoder not ready');
+                        return;
+                    }
                     
                     try {
                         const data = new Uint8Array(e.data);
-                        // 检测是否为关键帧 (NAL unit type 5 = IDR)
-                        const isKeyframe = (data[4] & 0x1F) === 5 || (data[4] & 0x1F) === 7;
+                        // 数据是完整的 NALU (由后端切分)，且包含 00 00 00 01 Start Code
+                        
+                        // 解析 NALU type
+                        const nalType = data[4] & 0x1F;
+                        
+                        if (nalType === 7 || nalType === 8) {
+                            // SPS or PPS
+                            spsPpsBuffer.push(data);
+                            return;
+                        }
+                        
+                        let decodeData = data;
+                        let isKey = false;
+                        
+                        if (nalType === 5) {
+                            // IDR Frame
+                            isKey = true;
+                            // 如果有缓存的 SPS/PPS，拼接在 IDR 前面
+                            if (spsPpsBuffer.length > 0) {
+                                const totalLength = spsPpsBuffer.reduce((acc, curr) => acc + curr.length, 0) + data.length;
+                                const merged = new Uint8Array(totalLength);
+                                let offset = 0;
+                                for (const buf of spsPpsBuffer) {
+                                    merged.set(buf, offset);
+                                    offset += buf.length;
+                                }
+                                merged.set(data, offset);
+                                decodeData = merged;
+                                // 清空 buffer，以免重复拼接
+                                // spsPpsBuffer = []; // 可选：对于 IDR，通常每次只需最新的 SPS/PPS? 
+                                // 对于 scrcpy，SPS/PPS 只在开头发送，但也可能中途发送。
+                                // 保留 buffer 可能更稳妥，或者实际上拼接一次就够了？
+                                // WebCodecs statefull decoder 应该记住了参数。所以其实不需要每次都拼。
+                                // 但是为了确保万一，拼上去也没坏处。
+                                // 清空是安全的，因为如果有变动，会发新的 SPS/PPS。
+                                spsPpsBuffer = [];
+                            }
+                        }
                         
                         const chunk = new EncodedVideoChunk({
-                            type: isKeyframe ? 'key' : 'delta',
+                            type: isKey ? 'key' : 'delta',
                             timestamp: performance.now() * 1000,
-                            data: data
+                            data: decodeData
                         });
+                        
+                        console.log(`Decoding NALU: type=${nalType}, isKey=${isKey}, size=${decodeData.length}, decoder.state=${decoder.state}`);
                         decoder.decode(chunk);
-                    } catch (e) {
-                        console.error('Decode error:', e);
+                    } catch (err) {
+                        console.error('Decode error:', err);
                     }
                 };
+
                 
-                ws.onclose = () => {
-                    console.log('Remote WebSocket closed');
-                    overlay.style.display = 'flex';
-                    statusText.textContent = ''' + repr(t("Gui.RemoteControl.Disconnected")) + ''';
+                ws.onclose = (e) => {
+                    console.log('Remote WebSocket closed, code:', e.code);
                     isActive = false;
+                    overlay.style.display = 'flex';
+                    stopBandwidthMonitor();
+                    
+                    // 1000 = Normal Closure (手动停止), 1006 = Abnormal (服务停止/网络断开)
+                    if (e.code !== 1000) {
+                        statusText.textContent = '连接已断开，正在尝试重连...';
+                        statusText.style.color = '#ff6b6b';
+                        
+                        // 异常断开，尝试自动重连
+                        setTimeout(() => {
+                            if (window.remoteControl && window.remoteControl.isActive && !window.remoteControl.isActive()) {
+                                console.log('[DEBUG] Auto-reconnecting...');
+                                connect();
+                            }
+                        }, 5000);
+                    } else {
+                        statusText.textContent = ''' + repr(t("Gui.RemoteControl.ClickToStart")) + ''';
+                        statusText.style.color = '#fff';
+                    }
                 };
                 
                 ws.onerror = (e) => {
@@ -989,22 +1247,10 @@ class AlasGUI(Frame):
                 statusText.textContent = ''' + repr(t("Gui.RemoteControl.ClickToStart")) + ''';
             }
             
-            // 点击事件 - 坐标转换
-            canvas.addEventListener('click', (e) => {
-                if (!isActive || !ws) return;
-                
-                const rect = canvas.getBoundingClientRect();
-                const x = Math.round((e.clientX - rect.left) / rect.width * 1280);
-                const y = Math.round((e.clientY - rect.top) / rect.height * 720);
-                
-                ws.send(JSON.stringify({type: 'click', x: x, y: y}));
-                
-                // 点击反馈动画
-                showClickFeedback(e.clientX - rect.left, e.clientY - rect.top);
-            });
             
-            // 滑动事件
+            // 滑动和点击事件统一处理
             let dragStart = null;
+            
             canvas.addEventListener('mousedown', (e) => {
                 if (!isActive) return;
                 const rect = canvas.getBoundingClientRect();
@@ -1022,9 +1268,19 @@ class AlasGUI(Frame):
                 const endX = e.clientX - rect.left;
                 const endY = e.clientY - rect.top;
                 const distance = Math.sqrt(Math.pow(endX - dragStart.x, 2) + Math.pow(endY - dragStart.y, 2));
+                const duration = Date.now() - dragStart.time;
                 
-                // 如果距离足够大，认为是滑动
-                if (distance > 20) {
+                // 判断是点击还是滑动
+                if (distance < 15 && duration < 500) {
+                    // 点击：距离小于15px且时间小于500ms
+                    const x = Math.round(dragStart.x / rect.width * 1280);
+                    const y = Math.round(dragStart.y / rect.height * 720);
+                    ws.send(JSON.stringify({type: 'click', x: x, y: y}));
+                    
+                    // 点击反馈动画
+                    showClickFeedback(dragStart.x, dragStart.y);
+                } else if (distance >= 15) {
+                    // 滑动：距离大于等于15px
                     const x1 = Math.round(dragStart.x / rect.width * 1280);
                     const y1 = Math.round(dragStart.y / rect.height * 720);
                     const x2 = Math.round(endX / rect.width * 1280);
@@ -1034,9 +1290,10 @@ class AlasGUI(Frame):
                         type: 'swipe',
                         x1: x1, y1: y1,
                         x2: x2, y2: y2,
-                        duration: 0.3
+                        duration: Math.min(duration / 1000, 1.0)  // 使用实际滑动时长，最多1秒
                     }));
                 }
+                // 如果 distance < 15 但 duration >= 500（长按），则忽略
                 
                 dragStart = null;
             });
@@ -1074,12 +1331,26 @@ class AlasGUI(Frame):
             // 暴露给全局
             window.remoteControl = {
                 start: function() {
+                    if (ws) {
+                        isActive = false;
+                        ws.close(1000);
+                        ws = null;
+                        stopBandwidthMonitor();
+                    }
                     initDecoder();
+                    // 获取质量设置
+                    const bitrate = parseInt(document.querySelector('[name=remote_bitrate]')?.value || 4000000);
+                    const fps = parseInt(document.querySelector('[name=remote_fps]')?.value || 30);
+                    
                     // 先调用后端启动
                     fetch('/remote/start', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({config_name: ''' + repr(self.alas_name) + '''})
+                        body: JSON.stringify({
+                            config_name: ''' + repr(self.alas_name) + ''',
+                            bitrate: bitrate,
+                            fps: fps
+                        })
                     }).then(r => r.json()).then(data => {
                         if (data.success) {
                             connect();
@@ -1124,7 +1395,7 @@ class AlasGUI(Frame):
         def update_status():
             status = remote_control.get_status()
             if status['active']:
-                text = t("Gui.RemoteControl.Connected").format(clients=status['clients'])
+                text = t("Gui.RemoteControl.Connected", clients=status['clients'])
                 color = "success"
             else:
                 text = t("Gui.RemoteControl.NotConnected")

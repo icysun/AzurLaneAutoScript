@@ -36,10 +36,14 @@ async def remote_start(request):
     try:
         body = await request.json()
         config_name = body.get('config_name', 'alas')
+        bitrate = int(body.get('bitrate', 4000000))
+        fps = int(body.get('fps', 30))
     except Exception:
         config_name = 'alas'
+        bitrate = 4000000
+        fps = 30
     
-    success = remote_control.start(config_name)
+    success = remote_control.start(config_name, bitrate=bitrate, fps=fps)
     return JSONResponse({
         'success': success,
         'status': remote_control.get_status()
@@ -106,6 +110,7 @@ async def remote_swipe(request):
 async def remote_websocket(websocket: WebSocket):
     """WebSocket端点 - 传输H.264视频流"""
     from module.webui.remote_control import remote_control
+    import asyncio
     
     await websocket.accept()
     
@@ -115,26 +120,56 @@ async def remote_websocket(websocket: WebSocket):
     
     remote_control.register_websocket(websocket)
     
-    try:
-        # 保持连接，等待客户端关闭或发送控制命令
+    async def send_frames():
+        """持续从队列读取并发送H.264帧"""
         while True:
-            try:
+            # 在异步上下文中调用同步的 get_h264_frame
+            frame = await asyncio.to_thread(remote_control.get_h264_frame, websocket, 0.1)
+            if frame:
+                try:
+                    await websocket.send_bytes(frame)
+                except:
+                    break
+            else:
+                # 如果没有获得帧且服务已停止或当前websocket已注销，则退出
+                if not remote_control.active or websocket not in remote_control._websocket_clients:
+                    break
+            await asyncio.sleep(0.001)  # 避免空转占用CPU
+    
+    async def receive_commands():
+        """接收并处理控制命令"""
+        try:
+            while True:
                 data = await websocket.receive_text()
-                # 处理控制命令
                 try:
                     cmd = json.loads(data)
-                    if cmd.get('type') == 'click':
+                    cmd_type = cmd.get('type')
+                    if cmd_type == 'click':
                         remote_control.click(cmd.get('x', 0), cmd.get('y', 0))
-                    elif cmd.get('type') == 'swipe':
+                    elif cmd_type == 'swipe':
                         remote_control.swipe(
                             cmd.get('x1', 0), cmd.get('y1', 0),
                             cmd.get('x2', 0), cmd.get('y2', 0),
                             cmd.get('duration', 0.3)
                         )
+                    elif cmd_type == 'key_back':
+                        remote_control.key_back()
+                    elif cmd_type == 'key_home':
+                        remote_control.key_home()
+                    elif cmd_type == 'key_app_switch':
+                        remote_control.key_app_switch()
                 except json.JSONDecodeError:
                     pass
-            except WebSocketDisconnect:
-                break
+        except WebSocketDisconnect:
+            pass
+    
+    try:
+        # 同时运行发送和接收任务
+        await asyncio.gather(
+            send_frames(),
+            receive_commands(),
+            return_exceptions=True
+        )
     finally:
         remote_control.unregister_websocket(websocket)
 

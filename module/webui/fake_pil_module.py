@@ -6,6 +6,8 @@ def import_fake_pil_module():
     fake_pil_module = ModuleType('PIL')
     fake_pil_module.Image = ModuleType('PIL.Image')
     fake_pil_module.Image.Image = type('MockPILImage', (), dict(__init__=None))
+    # 添加UnidentifiedImageError - adbutils需要它
+    fake_pil_module.UnidentifiedImageError = type('UnidentifiedImageError', (Exception,), {})
     sys.modules['PIL'] = fake_pil_module
     sys.modules['PIL.Image'] = fake_pil_module.Image
 

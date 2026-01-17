@@ -2,6 +2,10 @@
 # 提供按需的模拟器远程控制功能，通过WebSocket传输scrcpy H.264视频流
 # 功能关闭时零流量开销
 
+# 必须在导入adbutils等模块之前调用，避免PIL依赖问题
+from module.webui.fake_pil_module import import_fake_pil_module
+import_fake_pil_module()
+
 import asyncio
 import socket
 import struct
@@ -33,12 +37,24 @@ class LightweightScrcpy:
     ACTION_MOVE = 2
     
     # Control types
+    TYPE_INJECT_KEYCODE = 0
     TYPE_INJECT_TOUCH_EVENT = 2
     
-    def __init__(self, serial: str, scrcpy_jar_path: str, scrcpy_remote_path: str):
+    # Key actions
+    KEY_ACTION_DOWN = 0
+    KEY_ACTION_UP = 1
+    
+    # Android keycodes
+    KEYCODE_BACK = 4
+    KEYCODE_HOME = 3
+    KEYCODE_APP_SWITCH = 187  # Recent apps / multitasking
+    
+    def __init__(self, serial: str, scrcpy_jar_path: str, scrcpy_remote_path: str, bit_rate: int = 4000000, frame_rate: int = 30):
         self.serial = serial
         self.scrcpy_jar_path = scrcpy_jar_path
         self.scrcpy_remote_path = scrcpy_remote_path
+        self.bit_rate = bit_rate
+        self.frame_rate = frame_rate
         
         # ADB连接
         self.adb = None
@@ -52,10 +68,22 @@ class LightweightScrcpy:
         self._control_socket_lock = threading.Lock()
         self._resolution = (1280, 720)
     
+    def _recv_exact(self, sock, n: int) -> bytes:
+        """从 socket 精确读取 n 字节"""
+        data = b''
+        while len(data) < n:
+            chunk = sock.recv(n - len(data))
+            if not chunk:
+                raise RemoteControlError(f'Socket closed while reading, expected {n} bytes, got {len(data)}')
+            data += chunk
+        return data
+    
     def connect(self):
         """建立ADB连接"""
         from adbutils import AdbClient
         self.adb_client = AdbClient('127.0.0.1', 5037)
+        # 先执行connect确保设备已连接
+        self.adb_client.connect(self.serial, timeout=5)
         self.adb = self.adb_client.device(self.serial)
         logger.info(f'Connected to device: {self.serial}')
     
@@ -71,34 +99,44 @@ class LightweightScrcpy:
         logger.hr('Scrcpy server start')
         
         # 构建启动命令
-        commands = [
-            f'CLASSPATH={self.scrcpy_remote_path}',
-            'app_process',
-            '/',
-            'com.genymobile.scrcpy.Server',
-            '1.20',  # version
-            'log_level=info',
-            'max_size=1280',
-            'bit_rate=4000000',
-            'max_fps=15',
-            'lock_video_orientation=-1',
-            'tunnel_forward=true',
-            'send_frame_meta=false',
-        ]
+        # 构建启动命令
+        # 为了彻底避免依赖问题（导入 options.py 会触发 uiautomator2），我们将逻辑硬拷贝到这里
+        commands = self._get_scrcpy_command()
         
         self._server_stream = self.adb.shell(commands, stream=True)
         self._server_stream.conn.settimeout(3)
         
         # 等待服务启动
         logger.info('Waiting for scrcpy server...')
-        ret = self._server_stream.read(10)
-        if b'Aborted' in ret:
-            raise RemoteControlError('Scrcpy server aborted')
         
-        # 创建video socket (使用简单的超时逻辑)
-        logger.info('Creating video socket')
+        # 读取并在控制台打印前几行日志以供调试
+        log_buffer = b""
+        start_wait = time.time()
+        while time.time() - start_wait < 3:
+            try:
+                # 非阻塞读取尝试
+                chunk = self._server_stream.read(1024)
+                if chunk:
+                    log_buffer += chunk
+                    # 打印日志
+                    try:
+                        print(chunk.decode('utf-8', errors='ignore'), end='')
+                    except:
+                        pass
+                    
+                    if b'Aborted' in chunk:
+                        raise RemoteControlError(f'Scrcpy server aborted: {log_buffer.decode("utf-8", errors="ignore")}')
+            except Exception:
+                pass
+            time.sleep(0.1)
+            
+        logger.info(f'Scrcpy initial log read done. Buffer size: {len(log_buffer)}')
+        
+        # 创建video socket
+        from adbutils import Network
+        logger.info('Creating video socket...')
         start_time = time.time()
-        timeout_seconds = 3
+        timeout_seconds = 20
         while True:
             if time.time() - start_time > timeout_seconds:
                 raise RemoteControlError('Connect scrcpy-server timeout')
@@ -106,33 +144,90 @@ class LightweightScrcpy:
                 self._video_socket = self.adb.create_connection(
                     Network.LOCAL_ABSTRACT, "scrcpy"
                 )
-                self._video_socket.settimeout(3)
+                self._video_socket.settimeout(5)
+                logger.info('Video socket connected')
                 break
-            except Exception:
+            except Exception as e:
+                logger.debug(f'Waiting for scrcpy socket: {e}')
                 time.sleep(0.1)
         
         # 读取dummy byte
-        dummy = self._video_socket.recv(1)
-        if not dummy or dummy != b'\x00':
-            raise RemoteControlError('Did not receive dummy byte')
+        logger.info('Reading dummy byte...')
+        dummy = self._recv_exact(self._video_socket, 1)
+        if dummy != b'\x00':
+            raise RemoteControlError(f'Invalid dummy byte: {dummy.hex()}')
+        logger.info('Dummy byte OK')
         
         # 创建control socket
-        logger.info('Creating control socket')
+        logger.info('Creating control socket...')
         self._control_socket = self.adb.create_connection(
             Network.LOCAL_ABSTRACT, "scrcpy"
         )
-        self._control_socket.settimeout(3)
+        self._control_socket.settimeout(5)
+        logger.info('Control socket connected')
         
         # 读取设备信息
-        device_name = self._video_socket.recv(64).decode('utf-8').rstrip('\x00')
+        logger.info('Reading device info...')
+        device_name_bytes = self._recv_exact(self._video_socket, 64)
+        device_name = device_name_bytes.decode('utf-8', errors='ignore').rstrip('\x00')
         logger.info(f'Device: {device_name}')
         
-        ret = self._video_socket.recv(4)
+        logger.info('Reading resolution...')
+        ret = self._recv_exact(self._video_socket, 4)
         self._resolution = struct.unpack('>HH', ret)
         logger.info(f'Resolution: {self._resolution}')
         
         self._video_socket.setblocking(False)
         self._alive = True
+        
+        logger.info('Scrcpy server started')
+
+    def _get_scrcpy_command(self) -> t.List[str]:
+        """
+        本地实现的 scrcpy 启动命令生成，复刻自 module/device/method/scrcpy/options.py
+        但去除了所有外部依赖。
+        """
+        # Constants
+        frame_rate = self.frame_rate
+        bit_rate = self.bit_rate
+        max_size = 1280
+        
+        def get_codec_options():
+            options = dict(
+                key_profile=1,
+                key_level=4096,
+                key_quality=100,
+                key_bitrate_mode=0,
+                key_i_frame_interval=2,
+                key_color_format=12,
+                key_capture_rate=frame_rate,
+                key_bit_rate=bit_rate,
+            )
+            return ','.join([f'{k}={v}' for k, v in options.items()])
+
+        commands = [
+            f"CLASSPATH={self.scrcpy_remote_path}",
+            "app_process",
+            "/",
+            "com.genymobile.scrcpy.Server",
+            "1.20",  # Scrcpy server version
+            "info",  # Log level
+            f"{max_size}",  # Max screen width
+            f"{bit_rate}",  # Bitrate
+            f"{frame_rate}",  # Max frame per second
+            "-1",  # Lock screen orientation (UNLOCKED)
+            "true",  # Tunnel forward
+            "-",  # Crop screen
+            "false",  # Send frame rate to client
+            "true",  # Control enabled
+            "0",  # Display id
+            "false",  # Show touches
+            "false",  # Stay awake (changed to true for better experience)
+            get_codec_options(),  # Codec options
+            "-",  # Encoder name
+            "false",  # Power off screen after server closed
+        ]
+        return commands
         
         logger.info('Scrcpy server started')
     
@@ -215,6 +310,48 @@ class LightweightScrcpy:
             time.sleep(0.01)
         
         self.touch(x2, y2, self.ACTION_UP)
+    
+    def send_keycode(self, keycode: int):
+        """发送按键事件（按下并释放）"""
+        if not self._control_socket:
+            return
+        
+        # 按下
+        package_down = struct.pack(
+            '>BBiii',
+            self.TYPE_INJECT_KEYCODE,
+            self.KEY_ACTION_DOWN,
+            keycode,
+            0,  # repeat
+            0   # metastate
+        )
+        
+        # 释放
+        package_up = struct.pack(
+            '>BBiii',
+            self.TYPE_INJECT_KEYCODE,
+            self.KEY_ACTION_UP,
+            keycode,
+            0,  # repeat
+            0   # metastate
+        )
+        
+        with self._control_socket_lock:
+            self._control_socket.send(package_down)
+            time.sleep(0.02)  # 短暂延迟
+            self._control_socket.send(package_up)
+    
+    def key_back(self):
+        """返回键"""
+        self.send_keycode(self.KEYCODE_BACK)
+    
+    def key_home(self):
+        """主页键"""
+        self.send_keycode(self.KEYCODE_HOME)
+    
+    def key_app_switch(self):
+        """多任务键"""
+        self.send_keycode(self.KEYCODE_APP_SWITCH)
 
 
 class RemoteControlService:
@@ -238,24 +375,46 @@ class RemoteControlService:
     def __init__(self):
         if self._initialized:
             return
+        
         self._initialized = True
-        
-        # 状态
         self._active = False
-        self._config_name: t.Optional[str] = None
-        
-        # 设备连接 (懒加载)
         self._scrcpy: t.Optional[LightweightScrcpy] = None
+        self._config_name: t.Optional[str] = None
+        self._bitrate = 4000000
+        self._fps = 30
         
-        # WebSocket客户端集合
-        self._websocket_clients: WeakSet['WebSocket'] = WeakSet()
+        # WebSocket clients: WebSocket -> bool
+        self._websocket_clients: t.Dict['WebSocket', bool] = {}
         
-        # 视频流线程
+        # H.264 数据队列（用于向 WebSocket 传递数据）
+        import queue
+        self._h264_queue = queue.Queue(maxsize=30)
+        
+        # Stream thread
         self._stream_thread: t.Optional[threading.Thread] = None
         self._stream_stop_event = threading.Event()
         
-        # 锁
-        self._lock = threading.Lock()
+        # 锁 - 使用 RLock 以支持重入，防止死锁
+        self._lock = threading.RLock()
+        
+        # 自动停止定时器
+        self._auto_stop_timer: t.Optional[threading.Timer] = None
+        self._session_timer: t.Optional[threading.Timer] = None
+        self._start_time = 0
+        
+        # H.264 解码关键参数缓存
+        self._sps_cache: t.Optional[bytes] = None
+        self._pps_cache: t.Optional[bytes] = None
+        self._active_ws: t.Optional['WebSocket'] = None
+        
+        # 画面解码关键帧缓存
+        self._sps_cache: t.Optional[bytes] = None
+        self._pps_cache: t.Optional[bytes] = None
+        self._active_ws: t.Optional['WebSocket'] = None
+        
+        # H264 关键信息缓存 (SPS, PPS)
+        self._sps_cache: t.Optional[bytes] = None
+        self._pps_cache: t.Optional[bytes] = None
     
     @property
     def active(self) -> bool:
@@ -265,39 +424,91 @@ class RemoteControlService:
     def config_name(self) -> t.Optional[str]:
         return self._config_name
     
-    def start(self, config_name: str) -> bool:
+    def start(self, config_name: str, bitrate: int = 4000000, fps: int = 30) -> bool:
         """
         启用远程控制
         
         Args:
             config_name: Alas配置名称
+            bitrate: 比特率 (bps)
+            fps: 帧率
             
         Returns:
             是否成功启动
         """
         with self._lock:
+            # 如果参数变化，强制重启
+            params_changed = (self._bitrate != bitrate or self._fps != fps)
+            
             if self._active:
-                if self._config_name == config_name:
-                    logger.info(f'Remote control already active for {config_name}')
+                if self._config_name == config_name and not params_changed:
+                    logger.info(f'Remote control already active for {config_name} with same params')
                     return True
                 else:
-                    # 切换到不同配置，先停止当前
+                    # 切换到不同配置或参数变化，先停止当前
+                    logger.info(f'Params changed or switching config, restarting scrcpy...')
                     self._stop_internal()
             
             logger.hr('Remote Control Start')
-            logger.info(f'Starting remote control for {config_name}')
+            logger.info(f'Starting remote control for {config_name} (bitrate={bitrate/1e6:.1f}Mbps, fps={fps})')
             
             try:
                 self._config_name = config_name
+                self._bitrate = bitrate
+                self._fps = fps
+                self._start_time = time.time()
                 self._init_scrcpy()
                 self._start_stream_thread()
                 self._active = True
+                
+                # 启动 Session 限时定时器 (1小时)
+                self._start_session_timer(timeout=3600)
+                # 初始启动时如果没有立刻连接，也启动自动停止定时器 (60秒)
+                self._start_auto_stop_timer(timeout=60)
+                
                 logger.info('Remote control started successfully')
                 return True
             except Exception as e:
                 logger.error(f'Failed to start remote control: {e}')
                 self._cleanup()
                 return False
+    
+    def key_back(self) -> bool:
+        """发送返回键"""
+        if not self._scrcpy:
+            return False
+        logger.info('Remote key: BACK')
+        try:
+            # 使用 ADB 命令发送按键，比 socket 注入更稳定
+            self._scrcpy.adb.shell('input keyevent 4')
+            return True
+        except Exception as e:
+            logger.error(f'Key BACK failed: {e}')
+            return False
+    
+    def key_home(self) -> bool:
+        """发送主页键"""
+        if not self._scrcpy:
+            return False
+        logger.info('Remote key: HOME')
+        try:
+            self._scrcpy.adb.shell('input keyevent 3')
+            return True
+        except Exception as e:
+            logger.error(f'Key HOME failed: {e}')
+            return False
+    
+    def key_app_switch(self) -> bool:
+        """发送多任务键"""
+        if not self._scrcpy:
+            return False
+        logger.info('Remote key: APP_SWITCH')
+        try:
+            self._scrcpy.adb.shell('input keyevent 187')
+            return True
+        except Exception as e:
+            logger.error(f'Key APP_SWITCH failed: {e}')
+            return False
     
     def stop(self):
         """停止远程控制，释放所有资源"""
@@ -334,8 +545,14 @@ class RemoteControlService:
                 logger.warning(f'Error stopping scrcpy: {e}')
             self._scrcpy = None
         
+        # 取消定时器
+        self._cancel_auto_stop_timer()
+        self._cancel_session_timer()
+        
         # 关闭WebSocket连接
         self._websocket_clients.clear()
+        self._sps_cache = None
+        self._pps_cache = None
         self._config_name = None
     
     def _init_scrcpy(self):
@@ -361,7 +578,7 @@ class RemoteControlService:
             serial = '127.0.0.1:5555'  # 默认值
         
         # scrcpy路径 - 使用项目内置路径
-        scrcpy_jar = './bin/scrcpy/scrcpy-server-v1.20'
+        scrcpy_jar = './bin/scrcpy/scrcpy-server-v1.20.jar'
         scrcpy_remote = '/data/local/tmp/scrcpy-server-v1.20.jar'
         
         logger.info(f'Using serial: {serial}')
@@ -371,6 +588,8 @@ class RemoteControlService:
                 serial=serial,
                 scrcpy_jar_path=scrcpy_jar,
                 scrcpy_remote_path=scrcpy_remote,
+                bit_rate=self._bitrate,
+                frame_rate=self._fps
             )
         except Exception as e:
             logger.error(f'LightweightScrcpy init error: {e}')
@@ -411,9 +630,14 @@ class RemoteControlService:
     def _stream_loop(self):
         """
         视频流循环
-        接收scrcpy的H.264数据并广播给所有WebSocket客户端
+        接收scrcpy的H.264数据，进行NALU切分，并广播给所有WebSocket客户端
         """
         logger.info('Stream loop started')
+        
+        buffer = b''
+        start_code = b'\x00\x00\x00\x01'
+        
+        max_duration = 3600  # 最大持续1小时
         
         while not self._stream_stop_event.is_set() and self._active:
             try:
@@ -422,18 +646,54 @@ class RemoteControlService:
                     continue
                 
                 # 接收H.264数据
-                raw_h264 = self._scrcpy.recv_h264()
-                if raw_h264 is None:
+                chunk = self._scrcpy.recv_h264()
+                if chunk is None:
                     time.sleep(0.001)
                     continue
                 
-                if raw_h264 == b"":
+                if chunk == b"":
                     if self._active:
                         logger.warning('Video stream disconnected')
                     break
                 
-                # 广播给所有WebSocket客户端
-                self._broadcast_h264(raw_h264)
+                buffer += chunk
+                
+                # NALU 切分逻辑
+                while True:
+                    # 如果 buffer 为空，跳出
+                    if not buffer:
+                        break
+
+                    # 确保 buffer 以 start code 开头
+                    if not buffer.startswith(start_code):
+                        # 寻找第一个 start code
+                        idx = buffer.find(start_code)
+                        if idx != -1:
+                            buffer = buffer[idx:]
+                        else:
+                            # 如果 buffer 太大还没找到，清空以防内存泄漏
+                            if len(buffer) > 1000000:
+                                buffer = b''
+                            break
+                    
+                    # 查找下一个 start code
+                    # 从 index 4 开始找
+                    next_idx = buffer.find(start_code, 4)
+                    
+                    if next_idx != -1:
+                        # 提取完整 NALU
+                        nalu = buffer[:next_idx]
+                        buffer = buffer[next_idx:]
+                        
+                        # Debug: 打印 NALU 信息
+                        nalu_type = nalu[4] & 0x1F if len(nalu) > 4 else -1
+                        logger.debug(f'NALU: type={nalu_type}, size={len(nalu)}')
+                        
+                        # 广播完整 NALU
+                        self._broadcast_h264(nalu)
+                    else:
+                        # 还没有收到下一个 start code，继续接收数据
+                        break
                 
             except Exception as e:
                 if self._active:
@@ -443,27 +703,109 @@ class RemoteControlService:
         logger.info('Stream loop ended')
     
     def _broadcast_h264(self, data: bytes):
-        """广播H.264数据给所有WebSocket客户端"""
+        """将H.264数据存入队列并缓存关键帧"""
         if not self._websocket_clients:
             return
         
-        # 异步广播
-        for ws in list(self._websocket_clients):
+        # 识别并缓存 SPS/PPS
+        if len(data) > 4:
+            nal_type = data[4] & 0x1F
+            if nal_type == 7: # SPS
+                self._sps_cache = data
+            elif nal_type == 8: # PPS
+                self._pps_cache = data
+        
+        try:
+            # 非阻塞放入队列，如果队列满则丢弃旧帧
+            self._h264_queue.put_nowait(data)
+        except: # queue.Full
             try:
-                asyncio.create_task(ws.send_bytes(data))
-            except Exception:
-                # 连接已关闭，从集合中移除
-                self._websocket_clients.discard(ws)
+                self._h264_queue.get_nowait()
+                self._h264_queue.put_nowait(data)
+            except:
+                pass
+    
+    def get_h264_frame(self, ws: 'WebSocket', timeout=0.1) -> t.Optional[bytes]:
+        """获取H.264帧，仅限当前活跃的客户端"""
+        with self._lock:
+            if ws not in self._websocket_clients:
+                return None
+        
+        import queue
+        try:
+            return self._h264_queue.get(timeout=timeout)
+        except queue.Empty:
+            return None
     
     def register_websocket(self, ws: 'WebSocket'):
-        """注册WebSocket客户端"""
-        self._websocket_clients.add(ws)
-        logger.info(f'WebSocket client registered, total: {len(self._websocket_clients)}')
+        """注册WebSocket客户端，实施物理性单连接排他"""
+        import queue
+        with self._lock:
+            self._cancel_auto_stop_timer()
+            
+            # 物理踢出所有旧连接，清空旧帧队列
+            if self._websocket_clients:
+                logger.info('Exclusive mode: kicking out other clients')
+                self._websocket_clients.clear()
+                try:
+                    while not self._h264_queue.empty():
+                        self._h264_queue.get_nowait()
+                except:
+                    pass
+            
+            self._websocket_clients[ws] = True
+            
+            # 向新连接立即补发 SPS 和 PPS，确保新解码器立即成功初始化
+            if self._sps_cache:
+                self._h264_queue.put_nowait(self._sps_cache)
+            if self._pps_cache:
+                self._h264_queue.put_nowait(self._pps_cache)
+                
+            logger.info(f'WebSocket client registered as the exclusive controller')
     
     def unregister_websocket(self, ws: 'WebSocket'):
         """注销WebSocket客户端"""
-        self._websocket_clients.discard(ws)
-        logger.info(f'WebSocket client unregistered, total: {len(self._websocket_clients)}')
+        with self._lock:
+            if ws in self._websocket_clients:
+                self._websocket_clients.pop(ws)
+                logger.info(f'WebSocket client unregistered')
+            
+            if not self._websocket_clients:
+                # 所有客户端断开，30秒后自动停止
+                self._start_auto_stop_timer(timeout=30)
+
+    def _start_auto_stop_timer(self, timeout=30):
+        """启动自动停止定时器"""
+        with self._lock:
+            self._cancel_auto_stop_timer()
+            self._auto_stop_timer = threading.Timer(timeout, self.stop)
+            self._auto_stop_timer.daemon = True
+            self._auto_stop_timer.start()
+            logger.info(f'Auto-stop timer started: {timeout}s')
+
+    def _cancel_auto_stop_timer(self):
+        """取消自动停止定时器"""
+        if self._auto_stop_timer:
+            self._auto_stop_timer.cancel()
+            self._auto_stop_timer = None
+            logger.info('Auto-stop timer cancelled')
+
+    def _start_session_timer(self, timeout=3600):
+        """启动会话限时定时器"""
+        with self._lock:
+            self._cancel_session_timer()
+            self._session_timer = threading.Timer(timeout, self.stop)
+            self._session_timer.daemon = True
+            self._session_timer.start()
+            logger.info(f'Session timer started: {timeout}s')
+
+    def _cancel_session_timer(self):
+        """取消会话限时定时器"""
+        if self._session_timer:
+            self._session_timer.cancel()
+            self._session_timer = None
+            logger.info('Session timer cancelled')
+    
     
     def click(self, x: int, y: int) -> bool:
         """
@@ -488,27 +830,14 @@ class RemoteControlService:
             return False
     
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: float = 0.3) -> bool:
-        """
-        滑动操作
-        
-        Args:
-            x1, y1: 起点坐标
-            x2, y2: 终点坐标
-            duration: 滑动时长（秒）
-            
-        Returns:
-            是否成功
-        """
-        if not self._active or self._scrcpy is None:
+        """远程滑动"""
+        if not self._scrcpy:
             return False
         
-        try:
-            self._scrcpy.swipe(x1, y1, x2, y2)
-            logger.info(f'Remote swipe: ({x1}, {y1}) -> ({x2}, {y2})')
-            return True
-        except Exception as e:
-            logger.error(f'Remote swipe failed: {e}')
-            return False
+        steps = max(10, int(duration * 50))  # 基于时长计算步数
+        logger.info(f'Remote swipe: ({x1}, {y1}) -> ({x2}, {y2}), duration={duration}s')
+        self._scrcpy.swipe(x1, y1, x2, y2, steps)
+        return True
     
     def get_status(self) -> dict:
         """获取服务状态"""
