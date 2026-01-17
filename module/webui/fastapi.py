@@ -31,6 +31,7 @@ def asgi_app(
     debug=False,
     allowed_origins=None,
     check_origin=None,
+    extra_routers=None,
     **starlette_settings
 ):
     debug = Session.debug = os.environ.get("PYWEBIO_DEBUG", debug)
@@ -55,6 +56,14 @@ def asgi_app(
         )
     )
     middleware = [Middleware(HeaderMiddleware)]
+
+    if extra_routers:
+        from fastapi import FastAPI
+        api = FastAPI()
+        for r in extra_routers:
+            api.include_router(r)
+        routes.append(Mount("/api", app=api))
+
     return Starlette(
         routes=routes, middleware=middleware, debug=debug, **starlette_settings
     )

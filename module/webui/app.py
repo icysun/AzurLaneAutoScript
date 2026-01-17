@@ -102,6 +102,7 @@ from module.webui.widgets import (
     put_none,
     put_output,
 )
+from module.webui.manual_control import router as manual_router
 
 patch_executor()
 patch_mimetype()
@@ -278,6 +279,17 @@ class AlasGUI(Frame):
             ],
             onclick=[self.alas_overview],
         ).style(f"--menu-Overview--")
+
+        put_buttons(
+            [
+                {
+                    "label": t("Gui.MenuAlas.Manual") if t("Gui.MenuAlas.Manual") != "Gui.MenuAlas.Manual" else "Manual Control",
+                    "value": "Manual",
+                    "color": "menu",
+                }
+            ],
+            onclick=[self.alas_manual_ui],
+        ).style(f"--menu-Manual--")
 
         for menu, task_data in self.ALAS_MENU.items():
             if task_data.get("page") == "tool":
@@ -693,6 +705,83 @@ class AlasGUI(Frame):
             onclick=lambda: run_js(js),
             color="navigator",
         )
+
+    @use_scope("content", clear=True)
+    def alas_manual_ui(self) -> None:
+        self.init_menu(name="Manual")
+        self.set_title("Manual Control")
+
+        put_scope("manual_control_panel")
+        
+        def toggle_manual(start):
+            if start:
+                 self.alas.stop()
+                 time.sleep(0.5)
+                 self.alas.start(func='Manual', ev=updater.event)
+            else:
+                 self.alas.stop()
+            time.sleep(1)
+            self.render_manual_display()
+
+        with use_scope("manual_control_panel"):
+            put_scope("manual_switch")
+            manual_switch = BinarySwitchButton(
+                label_on="Stop Control",
+                label_off="Start Control",
+                onclick_on=lambda: toggle_manual(False),
+                onclick_off=lambda: toggle_manual(True),
+                get_state=lambda: self.alas.alive, 
+                scope="manual_switch"
+            )
+            self.task_handler.add(manual_switch.g(), delay=1, pending_delete=True)
+
+            put_html('<br>')
+            put_scope("manual_display")
+            self.render_manual_display()
+
+    @use_scope("manual_display", clear=True)
+    def render_manual_display(self):
+        if self.alas.alive:
+             url = f"/manual/stream/{self.alas_name}?t={int(time.time())}"
+             img_id = f"manual_stream_{self.alas_name}"
+             
+             html = f"""
+             <div style="position: relative; display: inline-block;">
+                <img id="{img_id}" src="{url}" style="width: 100%; max-width: 1280px; border: 1px solid #333;" draggable="false">
+             </div>
+             <script>
+                (function() {{
+                    let img = document.getElementById("{img_id}");
+                    if (!img) return;
+                    
+                    function sendClick(x, y) {{
+                        fetch("/manual/control/{self.alas_name}", {{
+                            method: "POST",
+                            headers: {{
+                                "Content-Type": "application/json"
+                            }},
+                            body: JSON.stringify({{
+                                type: "click",
+                                x: Math.round(x),
+                                y: Math.round(y)
+                            }})
+                        }}).catch(console.error);
+                    }}
+
+                    img.addEventListener("mousedown", function(e) {{
+                        let rect = img.getBoundingClientRect();
+                        let scaleX = 1280 / rect.width;
+                        let scaleY = 720 / rect.height;
+                        let x = (e.clientX - rect.left) * scaleX;
+                        let y = (e.clientY - rect.top) * scaleY;
+                        sendClick(x, y);
+                    }});
+                }})();
+             </script>
+             """
+             put_html(html)
+        else:
+             put_text("Manual Control is OFF. Start to view stream.")
 
     @use_scope("content", clear=True)
     def alas_overview(self) -> None:
@@ -2310,6 +2399,7 @@ def app():
 
     app = asgi_app(
         applications=[index, manage],
+        extra_routers=[manual_router],
         cdn=cdn,
         static_dir=static_path,
         debug=True,

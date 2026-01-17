@@ -22,6 +22,7 @@ def get_available_func():
         'AzurLaneUncensored',
         'Benchmark',
         'GameManager',
+        'Manual',
     )
 
 def get_available_mod():

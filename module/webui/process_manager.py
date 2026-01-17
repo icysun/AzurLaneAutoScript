@@ -36,16 +36,27 @@ class ProcessManager:
         self._process: Process = None
         self._process_locks: Dict[str, threading.Lock] = {}
         self.thd_log_queue_handler: threading.Thread = None
+        self.screenshot_queue = None
+        self.control_queue = None
 
     def start(self, func, ev: threading.Event = None) -> None:
         if not self.alive:
             if func is None:
                 func = get_config_mod(self.config_name)
+            
+            # Init queues for Manual control
+            if self.screenshot_queue is None:
+                self.screenshot_queue = State.manager.Queue(maxsize=1)
+            if self.control_queue is None:
+                self.control_queue = State.manager.Queue()
+
             args = (
                 self.config_name,
                 func,
                 self._renderable_queue,
                 ev,
+                self.screenshot_queue,
+                self.control_queue,
             )
             self._process = Process(
                 target=ProcessManager.run_process,
@@ -135,8 +146,13 @@ class ProcessManager:
 
     @staticmethod
     def run_process(
-        config_name, func: str, q: queue.Queue, e: threading.Event = None
+        config_name, func: str, q: queue.Queue, e: threading.Event = None,
+        screenshot_queue: queue.Queue = None, control_queue: queue.Queue = None
     ) -> None:
+        from module.webui.ipc import IPC
+        if screenshot_queue is not None and control_queue is not None:
+            IPC.init(screenshot_queue, control_queue)
+
         parser = argparse.ArgumentParser()
         parser.add_argument(
             "--electron", action="store_true", help="Runs by electron client."
