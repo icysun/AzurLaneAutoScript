@@ -22,6 +22,10 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 class HeaderMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        # WebSocket 请求无需处理，直接跳过，避免干扰协议升级
+        if request.scope["type"] != "http":
+            return await call_next(request)
+            
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-cache"
         return response
@@ -182,14 +186,30 @@ async def remote_websocket(websocket: WebSocket):
         except WebSocketDisconnect:
             pass
     
+    logger.info(f"WebSocket connected: {websocket.client}")
     try:
-        # 同时运行发送和接收任务
-        await asyncio.gather(
-            send_frames(),
-            receive_commands(),
-            return_exceptions=True
+        # 同时运行发送和接收任务，任意一个结束（或出错）则关闭连接
+        done, pending = await asyncio.wait(
+            [
+                asyncio.create_task(send_frames(), name="WS_Send"),
+                asyncio.create_task(receive_commands(), name="WS_Recv")
+            ],
+            return_when=asyncio.FIRST_COMPLETED
         )
+        # 取消未完成的任务
+        for task in pending:
+            task.cancel()
+            
+        # 记录结束原因
+        for task in done:
+            if task.exception():
+                logger.error(f"WebSocket task failed with error: {task.exception()}")
+            else:
+                logger.info(f"WebSocket task finished normally")
+    except Exception as e:
+        logger.error(f"WebSocket error: {e}")
     finally:
+        logger.info(f"WebSocket disconnected: {websocket.client}")
         remote_control.unregister_websocket(websocket)
 
 

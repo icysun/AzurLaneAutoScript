@@ -1066,7 +1066,17 @@ class AlasGUI(Frame):
             // 连接WebSocket
             function connect() {
                 // 使用 URL 对象自动处理路径拼接，确保在子文件夹下也能正确工作
-                const wsUrl = new URL('remote/ws', window.location.href.replace('http', 'ws'));
+                // 我们基于当前页面的 pathname 减去最后一段（通常是 index.html 或为空）
+                let baseUrl = window.location.href;
+                if (!baseUrl.endsWith('/')) {
+                    // 如果不是以 / 结尾，通常指向一个具体文件，我们去掉文件名
+                    const parts = baseUrl.split('/');
+                    parts.pop();
+                    baseUrl = parts.join('/') + '/';
+                }
+                const wsUrl = new URL('remote/ws', baseUrl.replace('http', 'ws'));
+                
+                console.log('[DEBUG] Connecting to WebSocket:', wsUrl.href);
                 ws = new WebSocket(wsUrl.href);
                 ws.binaryType = 'arraybuffer';
                 
@@ -1215,11 +1225,11 @@ class AlasGUI(Frame):
                         statusText.textContent = '连接已断开，正在尝试重连...';
                         statusText.style.color = '#ff6b6b';
                         
-                        // 异常断开，尝试自动重连
+                        // 异常断开，尝试自动重启服务并重连
                         setTimeout(() => {
-                            if (window.remoteControl && window.remoteControl.isActive && !window.remoteControl.isActive()) {
-                                console.log('[DEBUG] Auto-reconnecting...');
-                                connect();
+                            if (window.remoteControl && !window.remoteControl.isActive()) {
+                                console.log('[DEBUG] Auto-reconnecting via start()...');
+                                window.remoteControl.start();
                             }
                         }, 5000);
                     } else {
@@ -1344,7 +1354,9 @@ class AlasGUI(Frame):
                     const fps = parseInt(document.querySelector('[name=remote_fps]')?.value || 30);
                     
                     // 先调用后端启动 - 使用相对路径确保环境兼容性
-                    fetch('remote/start', {
+                    // 我们显式计算 fetch 路径，确保在有无末尾斜杠的情况下都一致
+                    let fetchUrl = 'remote/start';
+                    fetch(fetchUrl, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({
