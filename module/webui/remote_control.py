@@ -402,19 +402,10 @@ class RemoteControlService:
         self._session_timer: t.Optional[threading.Timer] = None
         self._start_time = 0
         
-        # H.264 解码关键参数缓存
+        # H264 关键信息缓存 (SPS, PPS) 与唯一活跃 WebSocket 锁定
         self._sps_cache: t.Optional[bytes] = None
         self._pps_cache: t.Optional[bytes] = None
         self._active_ws: t.Optional['WebSocket'] = None
-        
-        # 画面解码关键帧缓存
-        self._sps_cache: t.Optional[bytes] = None
-        self._pps_cache: t.Optional[bytes] = None
-        self._active_ws: t.Optional['WebSocket'] = None
-        
-        # H264 关键信息缓存 (SPS, PPS)
-        self._sps_cache: t.Optional[bytes] = None
-        self._pps_cache: t.Optional[bytes] = None
     
     @property
     def active(self) -> bool:

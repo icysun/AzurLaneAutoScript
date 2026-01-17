@@ -1066,7 +1066,8 @@ class AlasGUI(Frame):
             // 连接WebSocket
             function connect() {
                 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-                ws = new WebSocket(protocol + '//' + location.host + '/remote/ws');
+                const baseDir = location.pathname.split('/').slice(0, -1).join('/') || '';
+                ws = new WebSocket(protocol + '//' + location.host + baseDir + '/remote/ws');
                 ws.binaryType = 'arraybuffer';
                 
                 ws.onopen = () => {
@@ -1331,6 +1332,7 @@ class AlasGUI(Frame):
             // 暴露给全局
             window.remoteControl = {
                 start: function() {
+                    const baseDir = location.pathname.split('/').slice(0, -1).join('/') || '';
                     if (ws) {
                         isActive = false;
                         ws.close(1000);
@@ -1343,7 +1345,7 @@ class AlasGUI(Frame):
                     const fps = parseInt(document.querySelector('[name=remote_fps]')?.value || 30);
                     
                     // 先调用后端启动
-                    fetch('/remote/start', {
+                    fetch(baseDir + '/remote/start', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({
@@ -1351,7 +1353,14 @@ class AlasGUI(Frame):
                             bitrate: bitrate,
                             fps: fps
                         })
-                    }).then(r => r.json()).then(data => {
+                    }).then(r => {
+                        if (!r.ok) throw new Error('HTTP error ' + r.status);
+                        const contentType = r.headers.get('content-type');
+                        if (!contentType || !contentType.includes('application/json')) {
+                            throw new Error('Server returned non-JSON response (likely an error page)');
+                        }
+                        return r.json();
+                    }).then(data => {
                         if (data.success) {
                             connect();
                         } else {
@@ -1364,7 +1373,8 @@ class AlasGUI(Frame):
                     });
                 },
                 stop: function() {
-                    fetch('/remote/stop', {method: 'POST'})
+                    const baseDir = location.pathname.split('/').slice(0, -1).join('/') || '';
+                    fetch(baseDir + '/remote/stop', {method: 'POST'})
                         .then(() => disconnect())
                         .catch(e => console.error(e));
                 },
