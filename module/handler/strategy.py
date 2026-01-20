@@ -275,6 +275,9 @@ class StrategyHandler(InfoHandler):
             out: STRATEGY_OPENED
         """
         if self.match_template_color(AIR_STRIKE_ENTER, offset=(150, 200)):
+            return True
+        else:
+            return False
 
     def strategy_air_strike_enter(self, skip_first_screenshot=True):
         """
@@ -300,4 +303,5 @@ class StrategyHandler(InfoHandler):
             if self.appear(AIR_STRIKE_ENTER, offset=(150, 200)):
                 break
             if self.appear_then_click(AIR_STRIKE_CANCEL, offset=(20, 20), interval=5):
+                continue
 
