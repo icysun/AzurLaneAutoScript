@@ -8,6 +8,7 @@ import module.config.server as server
 from module.base.timer import Timer
 from module.config.config import Function
 from module.config.utils import get_server_next_update
+from module.log_res.log_res import LogRes
 from module.logger import logger
 from module.map.map_grids import SelectedGrids
 from module.ocr.ocr import Digit

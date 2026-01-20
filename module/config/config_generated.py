@@ -20,58 +20,58 @@ class GeneratedConfig:
     # Group `Coin`
     Coin_Value = 0
     Coin_Limit = 0
-    Coin_Color = '^FFAA33'
+    Coin_Color = '^000000'
     Coin_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Gem`
     Gem_Value = 0
-    Gem_Color = '^FF3333'
+    Gem_Color = '^000000'
     Gem_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Pt`
     Pt_Value = 0
-    Pt_Color = '^00BFFF'
+    Pt_Color = '^000000'
     Pt_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `YellowCoin`
     YellowCoin_Value = 0
-    YellowCoin_Color = '^FF8800'
+    YellowCoin_Color = '^000000'
     YellowCoin_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `PurpleCoin`
     PurpleCoin_Value = 0
-    PurpleCoin_Color = '^7700BB'
+    PurpleCoin_Color = '^000000'
     PurpleCoin_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `ActionPoint`
     ActionPoint_Value = 0
     ActionPoint_Total = 0
-    ActionPoint_Color = '^0000FF'
+    ActionPoint_Color = '^000000'
     ActionPoint_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Merit`
     Merit_Value = 0
-    Merit_Color = '^FFFF00'
+    Merit_Color = '^000000'
     Merit_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Cube`
     Cube_Value = 0
-    Cube_Color = '^33FFFF'
+    Cube_Color = '^000000'
     Cube_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Core`
     Core_Value = 0
-    Core_Color = '^AAAAAA'
+    Core_Color = '^000000'
     Core_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Medal`
     Medal_Value = 0
-    Medal_Color = '^FFDD00'
+    Medal_Color = '^000000'
     Medal_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `GuildCoin`
     GuildCoin_Value = 0
-    GuildCoin_Color = '^AAAAAA'
+    GuildCoin_Color = '^000000'
     GuildCoin_Record = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `Scheduler`
@@ -117,6 +117,7 @@ class GeneratedConfig:
     DropRecord_CommissionRecord = 'do_not'  # do_not, save, upload, save_and_upload
     DropRecord_CombatRecord = 'do_not'  # do_not, save
     DropRecord_OpsiRecord = 'do_not'  # do_not, save, upload, save_and_upload
+    DropRecord_AkashiRecord = 'do_not'  # do_not, save
     DropRecord_MeowfficerBuy = 'do_not'  # do_not, save
     DropRecord_MeowfficerTalent = 'do_not'  # do_not, save, upload, save_and_upload
     DropRecord_TelemetryReport = True
@@ -126,7 +127,7 @@ class GeneratedConfig:
     Retirement_RetireMode = 'one_click_retire'  # one_click_retire, enhance, old_retire
 
     # Group `YukikazeTaskManager`
-    YukikazeTaskManager_TaskPriorityAdjustment = 'Restart\n> OpsiCrossMonth\n> Commission > Tactical > Research\n> Exercise\n> Dorm > Meowfficer > Guild > Gacha\n> Reward\n> ShopFrequent > ShopOnce > Shipyard > Freebies >Island\n> PrivateQuarters\n> OpsiExplore\n> Minigame > Awaken\n> OpsiAshBeacon\n> OpsiDaily > OpsiShop > OpsiVoucher\n> OpsiAbyssal > OpsiStronghold > OpsiObscure > OpsiArchive\n> Daily > Hard > OpsiAshBeacon > OpsiAshAssist > OpsiMonthBoss\n> Sos > EventSp > EventA > EventB > EventC > EventD\n> RaidDaily > CoalitionSp > WarArchives > MaritimeEscort\n> Event > Event2 > Raid > Hospital > HospitalEvent > Coalition > Main > Main2 > Main3\n> OpsiMeowfficerFarming\n> GemsFarming\n> OpsiHazard1Leveling'
+    YukikazeTaskManager_TaskPriorityAdjustment = 'Restart\n> OpsiCrossMonth\n> Commission > Tactical > Research\n> Exercise\n> Dorm > Meowfficer > Guild > Gacha\n> Reward\n> ShopFrequent > ShopOnce > Shipyard > Freebies > Island\n> PrivateQuarters\n> OpsiExplore\n> Minigame > Awaken\n> OpsiAshBeacon\n> OpsiDaily > OpsiShop > OpsiVoucher\n> OpsiAbyssal > OpsiStronghold > OpsiObscure > OpsiArchive\n> Daily > Hard > OpsiAshBeacon > OpsiAshAssist > OpsiMonthBoss\n> Sos > EventSp > EventA > EventB > EventC > EventD\n> RaidDaily > CoalitionSp > WarArchives > MaritimeEscort\n> Event > Event2 > Raid > Hospital > HospitalEvent > Coalition > Main > Main2 > Main3\n> OpsiMeowfficerFarming\n> GemsFarming\n> OpsiHazard1Leveling'
 
     # Group `OneClickRetire`
     OneClickRetire_KeepLimitBreak = 'keep_limit_break'  # keep_limit_break, do_not_keep
@@ -152,6 +153,9 @@ class GeneratedConfig:
     Campaign_UseAutoSearch = True
     Campaign_Use2xBook = False
     Campaign_AmbushEvade = True
+
+    # Group `InterceptiveCheck`
+    InterceptiveCheck_OilThreshold = 0
 
     # Group `StopCondition`
     StopCondition_OilLimit = 1000
@@ -475,7 +479,8 @@ class GeneratedConfig:
     # Group `GeneralShop`
     GeneralShop_UseGems = False
     GeneralShop_Refresh = False
-    GeneralShop_BuySkinBox = False
+    GeneralShop_BuySkinBox = 'disabled'  # disabled, unlimited, specified
+    GeneralShop_BuySkinBoxAmount = 0
     GeneralShop_ConsumeCoins = False
     GeneralShop_Filter = 'BookRedT3 > BookYellowT3 > BookBlueT3 > BookRedT2\n> Cube\n> FoodT6 > FoodT5'
 

@@ -71,6 +71,8 @@ class LogRes:
             logger.warning('No such resource!')
         return True
         """
+
+
 if __name__ == '__main__':
     from module.config.config import AzurLaneConfig
     config = AzurLaneConfig('alas2')

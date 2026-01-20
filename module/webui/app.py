@@ -827,6 +827,10 @@ class AlasGUI(Frame):
         self._log.set_dashboard_display(b)
         self.alas_update_dashboard(True)
 
+    def set_dashboard_display(self, b):
+        self._log.set_dashboard_display(b)
+        self.alas_update_dashboard(True)
+
     def _init_alas_config_watcher(self) -> None:
         def put_queue(path, value):
             self.modified_config_queue.put({"name": path, "value": value})
@@ -973,7 +977,7 @@ class AlasGUI(Frame):
         _arg_group = self._log.dashboard_arg_group if groups_to_display is None else groups_to_display
         time_now = datetime.now().replace(microsecond=0)
         for group_name in _arg_group:
-            group = LogRes(self.alas_config).group(group_name)
+            group = deep_get(d=self.alas_config.data, keys=f'Dashboard.{group_name}')
             if group is None:
                 continue
 
@@ -993,7 +997,6 @@ class AlasGUI(Frame):
                 value_limit = ''
                 value_total = ''
 
-
             value_time = group['Record']
             if value_time is None or value_time == datetime(2020, 1, 1, 0, 0, 0):
                 value_time = datetime(2023, 1, 1, 0, 0, 0)
@@ -1004,7 +1007,6 @@ class AlasGUI(Frame):
                 delta = timedelta_to_text()
             else:
                 delta = timedelta_to_text(time_delta(value_time - time_now))
-
             if group_name not in self._log.last_display_time.keys():
                 self._log.last_display_time[group_name] = ''
             if self._log.last_display_time[group_name] == delta and not self._log.first_display:
@@ -1022,7 +1024,7 @@ class AlasGUI(Frame):
             limit_style = '--dashboard-limit--' if value_limit else '--dashboard-total--'
             value_limit = value_limit if value_limit else value_total
             # Handle dot color
-            _color = f"""background-color:{deep_get(group, 'Color').replace('^', '#')}"""
+            _color = f"""background-color:{deep_get(d=group, keys='Color').replace('^', '#')}"""
             color = f'<div class="status-point" style={_color}>'
             with use_scope(group_name, clear=True):
                 put_row(
@@ -1042,7 +1044,7 @@ class AlasGUI(Frame):
                                             ],
                                         ).style('grid-template-columns:min-content auto;align-items: baseline;'),
                                         put_text(
-                                            t(f"Gui.Dashboard.{group_name}") + " - " + delta
+                                            t(f'Gui.Overview.{group_name}') + " - " + delta
                                         ).style('---dashboard-help--')
                                     ],
                                     size="auto auto",
@@ -1057,7 +1059,6 @@ class AlasGUI(Frame):
                 break
         if self._log.first_display:
             self._log.first_display = False
-
 
     def alas_update_dashboard(self, _clear=False):
         if not self.visible:

@@ -337,13 +337,17 @@ class OSShop(PortShop, AkashiShop):
         """
         self.ui_click(grid, appear_button=self.is_in_map, check_button=PORT_SUPPLY_CHECK,
                       additional=self.handle_story_skip, skip_first_screenshot=True)
-        self.os_shop_buy(select_func=self.os_shop_get_item_to_buy_in_akashi)
+        with self.stat.new(
+            genre="opsi_akashi", method=self.config.DropRecord_AkashiRecord
+        ) as drop:
+            drop.handle_add(self)
+            self.os_shop_buy(select_func=self.os_shop_get_item_to_buy_in_akashi)
         self.ui_back(appear_button=PORT_SUPPLY_CHECK, check_button=self.is_in_map, skip_first_screenshot=True)
 
     @cached_property
     def yellow_coins_preserve(self):
         if self.is_cl1_enabled:
-            return self.config.OpsiHazard1Leveling_OperationCoinsPreserve
+            return self.config.cross_get(keys='OpsiHazard1Leveling.OpsiHazard1Leveling.OperationCoinsPreserve')
         else:
             return self.config.OS_NORMAL_YELLOW_COINS_PRESERVE
 

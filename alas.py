@@ -20,6 +20,8 @@ from module.exception import *
 from module.logger import logger
 from module.notify import handle_notify
 
+RESTART_SENSITIVE_TASKS = ['OpsiObscure', 'OpsiAbyssal', 'OpsiCrossMonth']
+
 
 class AzurLaneAutoScript:
     stop_event: threading.Event = None
@@ -186,12 +188,10 @@ class AzurLaneAutoScript:
             if self.checker.is_available():
                 logger.critical('Game page unknown')
                 self.save_error_log()
-                handle_notify(
-                    self.config.Error_OnePushConfig,
-                    title=f"Alas <{self.config_name}> crashed",
-                    content=f"<{self.config_name}> GamePageUnknownError",
-                )
-                exit(1)
+                logger.warning('Restart to reset Game page in 10 seconds')
+                self.config.task_call('Restart')
+                self.device.sleep(10)
+                return False
             else:
                 self.checker.wait_until_available()
                 return False
@@ -638,34 +638,33 @@ class AzurLaneAutoScript:
         LONG_WAIT = 300
 
         while 1:
-            try:
-                # Check update event from GUI
-                if self.stop_event is not None:
-                    if self.stop_event.is_set():
-                        logger.info("Update event detected")
-                        logger.info(f"Alas [{self.config_name}] exited.")
-                        break
-                # Check game server maintenance
-                self.checker.wait_until_available()
-                if self.checker.is_recovered():
-                    # There is an accidental bug hard to reproduce
-                    # Sometimes, config won't be updated due to blocking
-                    # even though it has been changed
-                    # So update it once recovered
-                    del_cached_property(self, 'config')
-                    logger.info('Server or network is recovered. Restart game client')
-                    self.config.task_call('Restart')
-                # Get task
-                task = self.get_next_task()
-                # Init device and change server
-                _ = self.device
-                self.device.config = self.config
-                # Skip first restart
-                if self.is_first_task and task == 'Restart':
-                    logger.info('Skip task `Restart` at scheduler start')
-                    self.config.task_delay(server_update=True)
-                    del_cached_property(self, 'config')
-                    continue
+            # Check update event from GUI
+            if self.stop_event is not None:
+                if self.stop_event.is_set():
+                    logger.info("Update event detected")
+                    logger.info(f"Alas [{self.config_name}] exited.")
+                    break
+            # Check game server maintenance
+            self.checker.wait_until_available()
+            if self.checker.is_recovered():
+                # There is an accidental bug hard to reproduce
+                # Sometimes, config won't be updated due to blocking
+                # even though it has been changed
+                # So update it once recovered
+                del_cached_property(self, 'config')
+                logger.info('Server or network is recovered. Restart game client')
+                self.config.task_call('Restart')
+            # Get task
+            task = self.get_next_task()
+            # Init device and change server
+            _ = self.device
+            self.device.config = self.config
+            # Skip first restart
+            if self.is_first_task and task == 'Restart':
+                logger.info('Skip task `Restart` at scheduler start')
+                self.config.task_delay(server_update=True)
+                del_cached_property(self, 'config')
+                continue
 
                 # Run
                 logger.info(f'Scheduler: Start task `{task}`')
@@ -676,39 +675,23 @@ class AzurLaneAutoScript:
                 logger.info(f'Scheduler: End task `{task}`')
                 self.is_first_task = False
 
-                # Check failures
-                # @ 单个任务连续失败三次终止程序
-                # 注意：可恢复错误 (success == 'recoverable') 不计入失败次数
-                failed = deep_get(self.failure_record, keys=task, default=0)
-                if success == True:
-                    failed = 0  # 成功，重置计数
-                elif success == 'recoverable':
-                    # 可恢复错误（如 GameStuckError），不增加失败计数
-                    # 但也不重置，保持之前的计数
-                    logger.info(f'Task `{task}` encountered a recoverable error, not counting toward failure limit')
-                else:
-                    failed = failed + 1  # 不可恢复错误，增加计数
-                deep_set(self.failure_record, keys=task, value=failed)
-                
-                strict_restart = self.config.Error_StrictRestart and failed >= 1 and task in RESTART_SENSITIVE_TASKS
-                if failed >= 3 or strict_restart:
-                    logger.critical(f"Task `{task}` failed {failed} or more times.")
-                    logger.critical("Possible reason #1: You haven't used it correctly. "
-                                    "Please read the help text of the options.")
-                    logger.critical("Possible reason #2: There is a problem with this task. "
-                                    "Please contact developers or try to fix it yourself.")
-                    if strict_restart:
-                        logger.critical("Possible reason #3: This is a restart sensitive task. "
-                                        "Please take over the game manually or turn off 'StrictRestart' option.")
-                    logger.critical('Request human takeover')
-                    handle_notify(
-                        self.config.Error_OnePushConfig,
-                        title=f"Alas <{self.config_name}> crashed",
-                        content=f"<{self.config_name}> RequestHumanTakeover\nTask `{task}` failed {failed} or more times.",
-                    )
-                    logger.warning("任务连续失败次数过多，正在上报错误日志...")
-                    ApiClient.submit_bug_log(f"Alas <{self.config_name}> crashed\nTask `{task}` failed {failed} or more times.")
-                    exit(1)
+            # Check failures
+            failed = deep_get(self.failure_record, keys=task, default=0)
+            failed = 0 if success else failed + 1
+            deep_set(self.failure_record, keys=task, value=failed)
+            if failed >= 3:
+                logger.critical(f"Task `{task}` failed 3 or more times.")
+                logger.critical("Possible reason #1: You haven't used it correctly. "
+                                "Please read the help text of the options.")
+                logger.critical("Possible reason #2: There is a problem with this task. "
+                                "Please contact developers or try to fix it yourself.")
+                logger.critical('Request human takeover')
+                handle_notify(
+                    self.config.Error_OnePushConfig,
+                    title=f"Alas <{self.config_name}> crashed",
+                    content=f"<{self.config_name}> RequestHumanTakeover\nTask `{task}` failed 3 or more times.",
+                )
+                exit(1)
 
                 if success == True:
                     del_cached_property(self, 'config')

@@ -103,6 +103,7 @@
       "CommissionRecord": "do_not",
       "CombatRecord": "do_not",
       "OpsiRecord": "do_not",
+      "AkashiRecord": "do_not",
       "MeowfficerBuy": "do_not",
       "MeowfficerTalent": "do_not",
       "TelemetryReport": true,
@@ -813,6 +814,9 @@
       "UseAutoSearch": true,
       "Use2xBook": false,
       "AmbushEvade": true
+    },
+    "InterceptiveCheck": {
+      "OilThreshold": 0
     },
     "StopCondition": {
       "OilLimit": 1000,
@@ -1763,7 +1767,8 @@
     "GeneralShop": {
       "UseGems": false,
       "Refresh": false,
-      "BuySkinBox": false,
+      "BuySkinBox": "disabled",
+      "BuySkinBoxAmount": 0,
       "ConsumeCoins": false,
       "Filter": "BookRedT3 > BookYellowT3 > BookBlueT3 > BookRedT2\n> Cube\n> FoodT6 > FoodT5"
     },

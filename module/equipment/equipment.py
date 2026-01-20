@@ -26,7 +26,7 @@ class Equipment(StorageHandler):
         if equipping_filter.set('on' if enable else 'off', main=self):
             self.wait_until_stable(SWIPE_AREA)
 
-    def _equip_view_swipe(self, distance, check_button=EQUIPMENT_OPEN):
+    def _ship_view_swipe(self, distance, check_button=EQUIPMENT_OPEN):
         swipe_count = 0
         swipe_timer = Timer(5, count=10)
         self.handle_info_bar()
@@ -71,12 +71,12 @@ class Equipment(StorageHandler):
                 return True
 
     def equip_view_next(self, check_button=EQUIPMENT_OPEN):
-        return self._equip_view_swipe(distance=-SWIPE_DISTANCE, check_button=check_button)
+        return self._ship_view_swipe(distance=-SWIPE_DISTANCE, check_button=check_button)
 
     def equip_view_prev(self, check_button=EQUIPMENT_OPEN):
-        return self._equip_view_swipe(distance=SWIPE_DISTANCE, check_button=check_button)
+        return self._ship_view_swipe(distance=SWIPE_DISTANCE, check_button=check_button)
 
-    def equip_enter(self, click_button, check_button=EQUIPMENT_OPEN, long_click=True, skil_first_screenshot=True):
+    def ship_info_enter(self, click_button, check_button=EQUIPMENT_OPEN, long_click=True, skil_first_screenshot=True):
         enter_timer = Timer(10)
 
         while 1:
@@ -217,7 +217,7 @@ class Equipment(StorageHandler):
             fleet (list[int]): list of equipment record. [3, 1, 1, 1, 1, 1]
         """
         logger.hr('Equipment take off')
-        self.equip_enter(enter)
+        self.ship_info_enter(enter)
 
         for index in '9'.join([str(x) for x in fleet if x > 0]):
             index = int(index)
@@ -230,7 +230,7 @@ class Equipment(StorageHandler):
         self.ui_back(out)
         self.equipment_has_take_on = False
 
-    def _equip_take_on_one(self, index, skip_first_screenshot=True):
+    def ship_equipment_take_on_preset(self, index, skip_first_screenshot=True):
         logger.info('Equipment take on preset')
         bar_timer = Timer(5)
         on_timer = Timer(5)
@@ -267,7 +267,7 @@ class Equipment(StorageHandler):
 
         logger.info('Equipment take on ended')
 
-    def equipment_take_on(self, enter, out, fleet):
+    def fleet_equipment_take_on_preset(self, enter, out, fleet):
         """
         Args:
             enter (Button): Long click to edit equipment.
@@ -275,14 +275,14 @@ class Equipment(StorageHandler):
             fleet (list[int]): list of equipment record. [3, 1, 1, 1, 1, 1]
         """
         logger.hr('Equipment take on')
-        self.equip_enter(enter)
+        self.ship_info_enter(enter)
 
         for index in '9'.join([str(x) for x in fleet if x > 0]):
             index = int(index)
             if index == 9:
                 self.equip_view_next()
             else:
-                self._equip_take_on_one(index=index)
+                self.ship_equipment_take_on_preset(index=index)
                 self.ui_click(click_button=EQUIPMENT_CLOSE, check_button=EQUIPMENT_OPEN, offset=None)
 
         self.ui_back(out)

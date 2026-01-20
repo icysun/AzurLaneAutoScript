@@ -5,10 +5,8 @@ from module.combat.assets import BATTLE_PREPARATION
 from module.combat.emotion import Emotion
 from module.equipment.assets import *
 from module.equipment.equipment_code import EquipmentCodeHandler
-from module.equipment.fleet_equipment import FleetEquipment, OCR_FLEET_INDEX
+from module.equipment.fleet_equipment import OCR_FLEET_INDEX
 from module.exception import CampaignEnd, ScriptError, RequestHumanTakeover
-from module.retire.retirement import Retirement, TEMPLATE_COMMON_CV, TEMPLATE_COMMON_DD
-from module.retire.assets import DOCK_CHECK, DOCK_SHIP_DOWN
 from module.handler.assets import AUTO_SEARCH_MAP_OPTION_OFF
 from module.logger import logger
 from module.map.assets import FLEET_PREPARATION, MAP_PREPARATION
@@ -120,6 +118,7 @@ class GemsEquipmentHandler(EquipmentCodeHandler):
                 skip_first_screenshot = False
             else:
                 self.device.screenshot()
+
             # End
             if not self.appear(EMPTY_SHIP_R):
                 break
@@ -137,7 +136,7 @@ class GemsEquipmentHandler(EquipmentCodeHandler):
         return 'DD'
 
 
-class GemsFarming(CampaignRun, FleetEquipment, GemsEquipmentHandler, Retirement):
+class GemsFarming(CampaignRun, GemsEquipmentHandler, Retirement):
     def hard_mode_override(self):
         if self.campaign.config.Campaign_Mode == 'hard':
             logger.info('Is in hard mode, switch ship changing method.')
@@ -185,17 +184,6 @@ class GemsFarming(CampaignRun, FleetEquipment, GemsEquipmentHandler, Retirement)
     def emotion_lower_bound(self):
         return 4 + self.campaign._map_battle * 2
 
-    def get_emotion(self):
-        if self.config.Fleet_FleetOrder == 'fleet1_standby_fleet2_all':
-            return self.campaign.config.Emotion_Fleet2Value
-        else:
-            return self.campaign.config.Emotion_Fleet1Value
-
-    def set_emotion(self, emotion):
-        if self.config.Fleet_FleetOrder == 'fleet1_standby_fleet2_all':
-            self.campaign.config.set_record(Emotion_Fleet2Value=emotion)
-        else:
-            self.campaign.config.set_record(Emotion_Fleet1Value=emotion)
 
     @property
     def change_flagship(self):
@@ -228,7 +216,7 @@ class GemsFarming(CampaignRun, FleetEquipment, GemsEquipmentHandler, Retirement)
     def _ship_detail_enter(self, button):
         self.ui_click(FLEET_DETAIL, appear_button=page_fleet.check_button,
                       check_button=FLEET_DETAIL_CHECK, skip_first_screenshot=True)
-        self.equip_enter(button, long_click=False)
+        self.ship_info_enter(button, long_click=False)
 
     def _fleet_detail_enter_hard(self, fleet):
         if self.appear(FLEET_PREPARATION, offset=(20, 50)):
@@ -248,7 +236,7 @@ class GemsFarming(CampaignRun, FleetEquipment, GemsEquipmentHandler, Retirement)
                 break
 
     def _ship_detail_enter_hard(self, button):
-        self.equip_enter(button)
+        self.ship_info_enter(button)
 
     def _fleet_back(self):
         self.ui_back(FLEET_DETAIL_CHECK)
@@ -670,6 +658,7 @@ class GemsFarming(CampaignRun, FleetEquipment, GemsEquipmentHandler, Retirement)
             return True
         else:
             logger.info('Change vanguard ship failed, no DD in common rarity.')
+
             ship = self.get_common_rarity_dd(emotion=0)
             if ship and self.hard_mode:
                 self.vanguard_change_with_emotion(ship)

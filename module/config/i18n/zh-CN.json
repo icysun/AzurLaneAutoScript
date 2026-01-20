@@ -595,6 +595,12 @@
       "upload": "上传",
       "save_and_upload": "保存并上传"
     },
+    "AkashiRecord": {
+      "name": "明石遇见截图",
+      "help": "遇到明石时截图，在自律寻敌下不生效",
+      "do_not": "无操作",
+      "save": "保存"
+    },
     "MeowfficerBuy": {
       "name": "指挥喵购买截图",
       "help": "",
@@ -877,6 +883,16 @@
     "AmbushEvade": {
       "name": "规避伏击",
       "help": ""
+    }
+  },
+  "InterceptiveCheck": {
+    "_info": {
+      "name": "拦截检查",
+      "help": ""
+    },
+    "OilThreshold": {
+      "name": "石油阈值",
+      "help": "若石油低于此值，将不会进行拦截"
     }
   },
   "StopCondition": {
@@ -3054,7 +3070,14 @@
     },
     "BuySkinBox": {
       "name": "买外观装备箱",
-      "help": "为降低维护成本，过滤器中的外观箱选择器不会随游戏更新，但Alas会将任何未知的，数量为1的，消耗7000物资的物品视为外观箱，并购买"
+      "help": "为降低维护成本，过滤器中的外观箱选择器不会随游戏更新，但Alas会将任何未知的，数量为1的，消耗7000物资的物品视为外观箱，并购买",
+      "disabled": "disabled",
+      "unlimited": "unlimited",
+      "specified": "specified"
+    },
+    "BuySkinBoxAmount": {
+      "name": "外观箱购买数量",
+      "help": "仅在 \"买外观装备箱\" 为 \"specified\" 时生效"
     },
     "ConsumeCoins": {
       "name": "消耗溢出物资",

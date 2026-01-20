@@ -9,15 +9,16 @@ import module.config.server as server
 from module.base.timer import Timer
 from module.campaign.assets import OCR_EVENT_PT, OCR_COIN, OCR_OIL, OCR_COIN_LIMIT, OCR_OIL_LIMIT, OCR_OIL_CHECK
 from module.base.utils import color_similar, get_color
+from module.log_res.log_res import LogRes
 from module.logger import logger
 from module.ocr.ocr import Digit, Ocr
 from module.ui.ui import UI
 from module.log_res import LogRes
 
-#if server.server != 'jp':
-#    OCR_COIN = Digit(OCR_COIN, name='OCR_COIN', letter=(239, 239, 239), threshold=128)
-#else:
-#    OCR_COIN = Digit(OCR_COIN, name='OCR_COIN', letter=(201, 201, 201), threshold=128)
+if server.server != 'jp':
+    OCR_COIN = Digit(OCR_COIN, name='OCR_COIN', letter=(239, 239, 239), threshold=128)
+else:
+    OCR_COIN = Digit(OCR_COIN, name='OCR_COIN', letter=(201, 201, 201), threshold=128)
 
 class PtOcr(Ocr):
     def __init__(self, *args, **kwargs):
@@ -92,7 +93,7 @@ class CampaignStatus(UI):
 
         return _coin['Value']
 
-    def _get_num(self, _button, name, letter=(247, 247, 247)):
+    def _get_num(self, _button, name, letter):
         # Update offset
         _ = self.appear(OCR_OIL_CHECK)
 
@@ -108,10 +109,16 @@ class CampaignStatus(UI):
                     ocr = Digit(_button, name=name, letter=(201, 201, 201), threshold=128)
         elif color_similar(color, (59, 59, 64)):
             # With black overlay
-            ocr = Digit(_button, name=name, letter=(165, 165, 165), threshold=128)
+            if isinstance(_button, Ocr):
+                ocr = Digit(_button.buttons, name=name, letter=(165, 165, 165), threshold=128)
+            else:
+                ocr = Digit(_button, name=name, letter=(165, 165, 165), threshold=128)
         else:
             logger.warning(f'Unexpected OCR_OIL_CHECK color')
-            ocr = Digit(_button, name=name, letter=(247, 247, 247), threshold=128)
+            if isinstance(_button, Ocr):
+                ocr = Digit(_button.buttons, name=name, letter=(247, 247, 247), threshold=128)
+            else:
+                ocr = Digit(_button, name=name, letter=(247, 247, 247), threshold=128)
 
         return ocr.ocr(self.device.image)
 
@@ -121,6 +128,7 @@ class CampaignStatus(UI):
             int: Oil amount
         """
         _oil = {}
+        last = 0
         timeout = Timer(1, count=2).start()
         while 1:
             if skip_first_screenshot:
@@ -140,8 +148,9 @@ class CampaignStatus(UI):
                 'Value': self._get_num(OCR_OIL, 'OCR_OIL', (247, 247, 247)),
                 'Limit': self._get_num(OCR_OIL_LIMIT, 'OCR_OIL_LIMIT', (247, 247, 247))
             }
-            if _oil['Value'] >= 100:
+            if last == _oil['Value'] and _oil['Value'] >= 100 and _oil['Limit'] <= 50000:
                 break
+            last = _oil['Value']
         LogRes(self.config).Oil = _oil
         if update:
             self.config.update()

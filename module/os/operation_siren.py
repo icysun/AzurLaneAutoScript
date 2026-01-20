@@ -181,9 +181,11 @@ class OperationSiren(OSMap):
         if self.config.OpsiDaily_SkipSirenResearchMission and self.config.SERVER not in ['cn']:
             logger.warning(f'OpsiDaily.SkipSirenResearchMission is not supported in {self.config.SERVER}')
             self.config.OpsiDaily_SkipSirenResearchMission = False
-        if self.config.OpsiDaily_KeepMissionZone and self.config.SERVER not in ['cn']:
-            logger.warning(f'OpsiDaily.KeepMissionZone is not supported in {self.config.SERVER}')
-            self.config.OpsiDaily_KeepMissionZone = False
+        if self.config.OpsiDaily_KeepMissionZone:
+            self.config.override(OpsiFleet_Submarine=False)
+            if self.config.SERVER not in ['cn']:
+                logger.warning(f'OpsiDaily.KeepMissionZone is not supported in {self.config.SERVER}')
+                self.config.OpsiDaily_KeepMissionZone = False
 
         skip_siren_mission = self.config.OpsiDaily_SkipSirenResearchMission
         while True:
@@ -453,6 +455,7 @@ class OperationSiren(OSMap):
         self._os_voucher_enter()
         VoucherShop(self.config, self.device).run()
         self._os_voucher_exit()
+        self.logger_use()
 
         next_reset = get_os_next_reset()
         logger.info('OS voucher finished, delay to next reset')
@@ -795,6 +798,21 @@ class OperationSiren(OSMap):
                 self.config.OS_ACTION_POINT_PRESERVE = 0
             logger.attr('OS_ACTION_POINT_PRESERVE', self.config.OS_ACTION_POINT_PRESERVE)
 
+            if self.get_yellow_coins() < self.config.OpsiHazard1Leveling_OperationCoinsPreserve:
+                logger.info(f'Reach the limit of yellow coins, preserve={self.config.OpsiHazard1Leveling_OperationCoinsPreserve}')
+                with self.config.multi_set():
+                    self.config.task_delay(minute=27, server_update=True)
+                    if not self.is_in_opsi_explore():
+                        if self.nearest_task_cooling_down is None:
+                            for task in ['OpsiAbyssal', 'OpsiObscure']:
+                                self.config.task_call(task, force_call=False)
+                            if self.config.is_task_enabled('OpsiStronghold'):
+                                if self.config.cross_get(keys='OpsiStronghold.OpsiStronghold.HasStronghold'):
+                                    self.config.task_call('OpsiStronghold')
+                                else:
+                                    logger.info('No stronghold left, skip task call')
+                        self.config.task_call('OpsiMeowfficerFarming', force_call=False)
+                self.config.task_stop()
 
             # ===== 智能调度: 黄币检查与任务切换 =====
             # 检查黄币是否低于保留值

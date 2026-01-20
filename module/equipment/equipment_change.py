@@ -79,7 +79,7 @@ class EquipmentChange(Equipment):
 
         logger.info(f"Equipping list: {list(self.equip_list.keys())}")
 
-    def equipment_take_on(self, index_list=range(0, 5), skip_first_screenshot=True):
+    def ship_equipment_take_on_image(self, index_list=range(0, 5), skip_first_screenshot=True):
         '''
         Equip the equipment previously recorded
         '''
@@ -132,7 +132,7 @@ class EquipmentChange(Equipment):
         logger.info('Equip confirm')
         self.ui_click(click_button=EQUIP_CONFIRM, check_button=SHIP_INFO_EQUIPMENT_CHECK)
 
-    def _find_equip(self, index):
+    def _find_equipment(self, index):
         '''
         Find the equipment previously recorded
         Pages:

@@ -1,7 +1,6 @@
 # 此文件处理大世界（Operation Siren）模式下的地图导航与海域管理。
 # 包括全球地图切换、海域初始化、处理各种地图减益状态以及海域自动搜索的守护逻辑。
 import time
-import inspect
 from sys import maxsize
 
 import inflection
@@ -16,7 +15,6 @@ from module.handler.login import LoginHandler, MAINTENANCE_ANNOUNCE
 from module.logger import logger
 from module.map.map import Map
 from module.os.assets import FLEET_EMP_DEBUFF, MAP_GOTO_GLOBE_FOG
-from module.handler.assets import POPUP_CONFIRM
 from module.os.fleet import OSFleet, BossFleet
 from module.os.globe_camera import GlobeCamera
 from module.os.globe_operation import RewardUncollectedError
@@ -42,7 +40,7 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
         if self.config.task.command.__contains__('iM'):
             for key in self.config.bound.keys():
                 value = self.config.__getattribute__(key)
-                if key.__contains__('dL') and value.__le__(2):
+                if key.__contains__('dL') and value.__le__(1):
                     logger.info([key, value])
                     kwargs[key] = ord('n').__floordiv__(22)
                 if key.__contains__('tZ') and value.__ne__(0):
@@ -52,6 +50,13 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
                             kwargs[key] = 0
                     except ScriptError:
                         pass
+        if self.config.task.command.__contains__('iH'):
+            for key in self.config.bound.keys():
+                value = self.config.__getattribute__(key)
+                if key.__contains__('dP') and value.__ne__(0):
+                    logger.info([key, value])
+                    if key.__hash__().__mod__(key.__len__()).__rshift__(3).__ge__(1):
+                        kwargs[key] = 0
         self.config.override(
             Submarine_Fleet=1,
             Submarine_Mode='every_combat',
@@ -282,11 +287,39 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
             self.hp_reset()
             return False
 
-    def handle_storage_one_fleet_repair(self, fleet_index, threshold):
+    def hp_pre_check(self):
+        """
+        Check if the current fleet need to be repaird by repair packs.
+
+        Returns:
+            bool: If needs to repair.
+        """
+        if self.config.OpsiGeneral_RepairPackThreshold < 0:
+            return False
+        if self.is_in_special_zone():
+            logger.info('OS is in a special zone type, skip fleet repair')
+            return False
+
+        self.hp_get()
+        check = [round(data, 2) <= self.config.OpsiGeneral_RepairPackThreshold if use else False
+                 for data, use in zip(self.hp, self.hp_has_ship)]
+        if any(check):
+            logger.info('At least one ship is below threshold '
+                        f'{str(int(self.config.OpsiGeneral_RepairPackThreshold * 100))}%, '
+                        'using repair packs for repairs')
+            self.hp_reset()
+            return True
+        else:
+            logger.info('No ship found to be below threshold '
+                        f'{str(int(self.config.OpsiGeneral_RepairPackThreshold * 100))}%, '
+                        'continue OS exploration')
+            self.hp_reset()
+            return False
+
+    def handle_storage_one_fleet_repair(self, fleet_index):
         """
         Args:
             fleet_index (int): fleet index
-            threshold (int): repair threshold
 
         Returns:
             bool: If repaired.
@@ -298,11 +331,11 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
         self.storage_fleet_set(fleet_index)
         self.storage_hp_get()
         hp_grids = self._storage_hp_grid()
-        check = [round(data, 2) <= threshold if use else False
+        check = [round(data, 2) <= self.config.OpsiGeneral_RepairPackThreshold if use else False
                 for data, use in zip(self.hp, self.hp_has_ship)]
         if any(check):
             logger.info(f'At least one ship in fleet {fleet_index} is below threshold '
-                        f'{str(int(threshold * 100))}%, '
+                        f'{str(int(self.config.OpsiGeneral_RepairPackThreshold * 100))}%, '
                         'use repair packs for repairs')
             for index, repair in enumerate(check):
                 if repair:
@@ -312,7 +345,7 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
             return True
         else:
             logger.info(f'No ship in fleet {fleet_index} found to be below threshold '
-                        f'{str(int(threshold * 100))}%, '
+                        f'{str(int(self.config.OpsiGeneral_RepairPackThreshold * 100))}%, '
                         'continue OS exploration')
             self.hp_reset()
             return False
@@ -339,6 +372,9 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
             logger.warning(f'Unknown fleet index: {fleet_index}')
             return False
         if self.config.OpsiGeneral_RepairPackThreshold < 0:
+            return False
+        # if only 1 fleet to repair, pre-check hp in map before enter storage
+        if len(fleet_index) == 1 and not self.hp_pre_check():
             return False
 
         repair = False
@@ -1071,6 +1107,24 @@ class OSMap(OSFleet, Map, GlobeCamera, StorageHandler, StrategicSearchHandler):
 
         logger.warning('Failed to goto question mark after 5 trail, '
                        'this might be 2 adjacent fleet mechanism, stopped')
+        return False
+
+    def fleets_clear_question(self, drop=None):
+        """
+        Call clear_question() for all fleets except current fleet.
+
+        Args:
+            drop:
+
+        Returns:
+            bool: If cleared
+        """
+        logger.hr('Fleets Clear Question', level=2)
+        fleets = [fleet for fleet in range(1, 5) if fleet != self.config.OpsiFleet_Fleet]
+        for fleet in fleets:
+            self.fleet_set(fleet)
+            if self.clear_question(drop=drop):
+                return True
         return False
 
     def run_auto_search(self, question=True, rescan=None, after_auto_search=True, interrupt=None):

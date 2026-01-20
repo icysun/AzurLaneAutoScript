@@ -595,6 +595,12 @@
       "upload": "Upload",
       "save_and_upload": "Save and upload"
     },
+    "AkashiRecord": {
+      "name": "DropRecord.AkashiRecord.name",
+      "help": "DropRecord.AkashiRecord.help",
+      "do_not": "do_not",
+      "save": "save"
+    },
     "MeowfficerBuy": {
       "name": "Meowfficer Buy",
       "help": "",
@@ -877,6 +883,16 @@
     "AmbushEvade": {
       "name": "Evade Ambush(es)",
       "help": ""
+    }
+  },
+  "InterceptiveCheck": {
+    "_info": {
+      "name": "InterceptiveCheck._info.name",
+      "help": "InterceptiveCheck._info.help"
+    },
+    "OilThreshold": {
+      "name": "InterceptiveCheck.OilThreshold.name",
+      "help": "InterceptiveCheck.OilThreshold.help"
     }
   },
   "StopCondition": {
@@ -3054,7 +3070,14 @@
     },
     "BuySkinBox": {
       "name": "Buy Equip Skin Boxes",
-      "help": "In order to reduce maintenance costs, the skin box selectors in the filter will not be updated with the game, but Alas will consider any unknown items with a quantity of 1 and consume 7000 coins as skin boxes and buy them."
+      "help": "In order to reduce maintenance costs, the skin box selectors in the filter will not be updated with the game, but Alas will consider any unknown items with a quantity of 1 and consume 7000 coins as skin boxes and buy them.",
+      "disabled": "disabled",
+      "unlimited": "unlimited",
+      "specified": "specified"
+    },
+    "BuySkinBoxAmount": {
+      "name": "GeneralShop.BuySkinBoxAmount.name",
+      "help": "GeneralShop.BuySkinBoxAmount.help"
     },
     "ConsumeCoins": {
       "name": "Consume Spilled Coins",

@@ -136,6 +136,8 @@ class CampaignBase(CampaignUI, Map, AutoSearchCombat):
             self.lv_reset()
             self.lv_get()
 
+        self._prev_oil = 0
+
         # Run
         for _ in range(20):
             try:
@@ -186,7 +188,7 @@ class CampaignBase(CampaignUI, Map, AutoSearchCombat):
         for data in self.MAP.spawn_data:
             if 'battle' in data:
                 for k, v in data.items():
-                    if k != 'battle':
+                    if k not in ['battle', 'mystery']:
                         battle_count += v
             else:
                 logger.warning('No battle count in spawn_data')

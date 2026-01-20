@@ -206,8 +206,9 @@ class OSFleet(OSCamera, Combat, Fleet, OSAsh):
     def _storage_hp_get(self):
         super().hp_get()
         ship_icon = self._hp_grid().crop((-29, -165, 106, -30))
-        has_ship = [not TEMPLATE_STORAGE_SHIP_EMPTY.match(
-                    self.image_crop(button, copy=False)) for button in ship_icon.buttons]
+        # gray background if no ship
+        has_ship = [not self.image_color_count(button, color=(36, 41, 46), threshold=221, count=15000)
+                    for button in ship_icon.buttons]
         need_repair = [not repair for repair in self.hp_has_ship]
         for index, repair in enumerate(need_repair):
             if repair:
@@ -326,7 +327,7 @@ class OSFleet(OSCamera, Combat, Fleet, OSAsh):
         # Record story history to clear click record
         clicked_story = False
         clicked_story_count = 0
-
+        stuck_timer = Timer(20, count=5).start()
         confirm_timer.reset()
         while 1:
             if skip_first_screenshot:

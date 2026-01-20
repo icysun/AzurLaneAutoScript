@@ -504,8 +504,8 @@ EventStory:
     SkipBattle:
       type: lock
       value: true
-      option: [true]
-      option_bold: [true]
+      option: [ true, ]
+      option_bold: [ true, ]
 
 # ==================== Dashboard ====================
 Dashboard:
