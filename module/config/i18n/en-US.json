@@ -847,6 +847,10 @@
     "AmbushEvade": {
       "name": "Evade Ambush(es)",
       "help": ""
+    },
+    "UseRecommendFleet": {
+      "name": "Auto Fleet Composition",
+      "help": "Use the game's built-in recommended team composition to automatically complete difficult stages."
     }
   },
   "StopCondition": {

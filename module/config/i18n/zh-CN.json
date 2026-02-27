@@ -847,6 +847,10 @@
     "AmbushEvade": {
       "name": "规避伏击",
       "help": ""
+    },
+    "UseRecommendFleet": {
+      "name": "自动配队",
+      "help": "使用遊戲內建的推薦陣容自動完成困難圖配隊"
     }
   },
   "StopCondition": {

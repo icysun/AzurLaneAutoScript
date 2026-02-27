@@ -847,6 +847,10 @@
     "AmbushEvade": {
       "name": "規避伏擊",
       "help": ""
+    },
+    "UseRecommendFleet": {
+      "name": "自動配隊",
+      "help": "Campaign.UseRecommendFleet.help"
     }
   },
   "StopCondition": {

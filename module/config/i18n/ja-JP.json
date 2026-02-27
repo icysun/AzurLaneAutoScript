@@ -847,6 +847,10 @@
     "AmbushEvade": {
       "name": "Campaign.AmbushEvade.name",
       "help": "Campaign.AmbushEvade.help"
+    },
+    "UseRecommendFleet": {
+      "name": "自動編成",
+      "help": "ゲームに組み込まれた推奨チーム構成を使用して、難しいステージを自動的にクリアします。"
     }
   },
   "StopCondition": {
