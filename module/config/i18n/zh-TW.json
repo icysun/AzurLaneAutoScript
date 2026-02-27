@@ -850,7 +850,7 @@
     },
     "UseRecommendFleet": {
       "name": "自動配隊",
-      "help": "Campaign.UseRecommendFleet.help"
+      "help": "使用遊戲內建的推薦陣容自動完成困難圖配隊"
     }
   },
   "StopCondition": {
